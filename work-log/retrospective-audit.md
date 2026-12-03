@@ -12732,3 +12732,8085 @@ No previous in-memory version was available for comparison.
 ... diff truncated ...
 ```
 
+
+## File Created
+
+- **Detected:** 2026-11-27T10:12:46+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 0 bytes
+- **SHA-256:** `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+
+### Content Capture
+
+No previous in-memory version was available for comparison.
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:12:49+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 2,963 bytes
+- **SHA-256:** `7e37faa3e83173998ab81945fc7665c056f2d0cf68e8258e87048d2cbb8a7f1b`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -0,0 +1,96 @@
++#!/usr/bin/env python3
++"""
++Moniepoint GTM Systems OS: account discovery and Clay export.
++
++Run from the project root:
++    python tools/discover_accounts.py
++
++Optional:
++    python tools/discover_accounts.py --max-results 5 --max-companies 150
++    python tools/discover_accounts.py --skip-gemini
++    python tools/discover_accounts.py --export-only
++
++Environment:
++    GEMINI_API_KEY=...
++    Optional: GEMINI_MODEL=gemini-3.1-flash-lite
++
++The script deliberately separates:
++  1. web discovery,
++  2. source extraction,
++  3. candidate extraction,
++  4. deterministic ICP qualification,
++  5. signal assessment,
++  6. Clay export and human review.
++
++Gemini may extract candidate facts from supplied evidence. It cannot invent
++source URLs or override deterministic qualification rules. Unknown evidence
++stays unknown and is routed to Research Required / Needs Research.
++"""
++
++from __future__ import annotations
++
++import argparse
++import csv
++import hashlib
++import json
++import os
++import re
++import sys
++import time
++from collections import defaultdict
++from datetime import datetime, timezone
++from pathlib import Path
++from typing import Any
++from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
++
++from dotenv import load_dotenv
++from ddgs import DDGS
++from trafilatura import fetch_url, extract
++
++try:
++    from google import genai
++except ImportError:
++    genai = None
++
++
++# ---------------------------------------------------------------------------
++# Configuration
++# ---------------------------------------------------------------------------
++
++load_dotenv()
++
++ROOT = Path.cwd()
++DISCOVERY_DIR = ROOT / "account-discovery"
++EXPORT_DIR = ROOT / "exports"
++WORK_LOG_DIR = ROOT / "work-log"
++
++DISCOVERY_QUERIES_PATH = DISCOVERY_DIR / "discovery_queries.json"
++DISCOVERED_PATH = DISCOVERY_DIR / "discovered_companies.json"
++VERIFIED_PATH = DISCOVERY_DIR / "verified_companies.json"
++REJECTED_PATH = DISCOVERY_DIR / "rejected_companies.json"
++EVIDENCE_PATH = DISCOVERY_DIR / "evidence_register.json"
++CSV_PATH = EXPORT_DIR / "clay_accounts.csv"
++
++MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
++REQUEST_TIMEOUT = 20
++MAX_PAGE_CHARS = 6500
++MAX_TOTAL_PROMPT_CHARS = 105000
++MAX_RESULTS_PER_QUERY_DEFAULT = 5
++MAX_COMPANIES_DEFAULT = 150
++PAUSE_BETWEEN_REQUESTS = 0.25
++
++SEGMENTS = {
++    "FMCG Distributors": {
++        "priority": "Primary",
++        "slug": "fmcg_distributors",
++        "queries": [
++            'Nigeria FMCG distributor company depots warehouses distribution network',
++            'Nigeria food beverage consumer goods distributor regional depots company',
++            'Nigeria FMCG wholesale distributor company official website',
++        ],
++        "mandatory": "Evidence of a real distribution operation with multiple depots or significant warehousing AND evidence of trade receivables, retailer/dealer credit, or B2B collections.",
++    },
++    "Petrol Station Networks": {
++        "priority": "Primary",
++        "slug": "petrol_station_networks",
++        "queries": [
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:12:53+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 0 bytes
+- **SHA-256:** `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,96 +0,0 @@
+-#!/usr/bin/env python3
+-"""
+-Moniepoint GTM Systems OS: account discovery and Clay export.
+-
+-Run from the project root:
+-    python tools/discover_accounts.py
+-
+-Optional:
+-    python tools/discover_accounts.py --max-results 5 --max-companies 150
+-    python tools/discover_accounts.py --skip-gemini
+-    python tools/discover_accounts.py --export-only
+-
+-Environment:
+-    GEMINI_API_KEY=...
+-    Optional: GEMINI_MODEL=gemini-3.1-flash-lite
+-
+-The script deliberately separates:
+-  1. web discovery,
+-  2. source extraction,
+-  3. candidate extraction,
+-  4. deterministic ICP qualification,
+-  5. signal assessment,
+-  6. Clay export and human review.
+-
+-Gemini may extract candidate facts from supplied evidence. It cannot invent
+-source URLs or override deterministic qualification rules. Unknown evidence
+-stays unknown and is routed to Research Required / Needs Research.
+-"""
+-
+-from __future__ import annotations
+-
+-import argparse
+-import csv
+-import hashlib
+-import json
+-import os
+-import re
+-import sys
+-import time
+-from collections import defaultdict
+-from datetime import datetime, timezone
+-from pathlib import Path
+-from typing import Any
+-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+-
+-from dotenv import load_dotenv
+-from ddgs import DDGS
+-from trafilatura import fetch_url, extract
+-
+-try:
+-    from google import genai
+-except ImportError:
+-    genai = None
+-
+-
+-# ---------------------------------------------------------------------------
+-# Configuration
+-# ---------------------------------------------------------------------------
+-
+-load_dotenv()
+-
+-ROOT = Path.cwd()
+-DISCOVERY_DIR = ROOT / "account-discovery"
+-EXPORT_DIR = ROOT / "exports"
+-WORK_LOG_DIR = ROOT / "work-log"
+-
+-DISCOVERY_QUERIES_PATH = DISCOVERY_DIR / "discovery_queries.json"
+-DISCOVERED_PATH = DISCOVERY_DIR / "discovered_companies.json"
+-VERIFIED_PATH = DISCOVERY_DIR / "verified_companies.json"
+-REJECTED_PATH = DISCOVERY_DIR / "rejected_companies.json"
+-EVIDENCE_PATH = DISCOVERY_DIR / "evidence_register.json"
+-CSV_PATH = EXPORT_DIR / "clay_accounts.csv"
+-
+-MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+-REQUEST_TIMEOUT = 20
+-MAX_PAGE_CHARS = 6500
+-MAX_TOTAL_PROMPT_CHARS = 105000
+-MAX_RESULTS_PER_QUERY_DEFAULT = 5
+-MAX_COMPANIES_DEFAULT = 150
+-PAUSE_BETWEEN_REQUESTS = 0.25
+-
+-SEGMENTS = {
+-    "FMCG Distributors": {
+-        "priority": "Primary",
+-        "slug": "fmcg_distributors",
+-        "queries": [
+-            'Nigeria FMCG distributor company depots warehouses distribution network',
+-            'Nigeria food beverage consumer goods distributor regional depots company',
+-            'Nigeria FMCG wholesale distributor company official website',
+-        ],
+-        "mandatory": "Evidence of a real distribution operation with multiple depots or significant warehousing AND evidence of trade receivables, retailer/dealer credit, or B2B collections.",
+-    },
+-    "Petrol Station Networks": {
+-        "priority": "Primary",
+-        "slug": "petrol_station_networks",
+-        "queries": [
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:14:17+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 45,526 bytes
+- **SHA-256:** `e742537bf36bf932a824e96c76986948ad1ad3109c8000e6525dfd4d45da2d13`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -0,0 +1,1115 @@
++#!/usr/bin/env python3
++"""
++Moniepoint GTM Systems OS: account discovery and Clay export.
++
++Run from the project root:
++    python tools/discover_accounts.py
++
++Optional:
++    python tools/discover_accounts.py --max-results 5 --max-companies 150
++    python tools/discover_accounts.py --skip-gemini
++    python tools/discover_accounts.py --export-only
++
++Environment:
++    GEMINI_API_KEY=...
++    Optional: GEMINI_MODEL=gemini-3.1-flash-lite
++
++The script deliberately separates:
++  1. web discovery,
++  2. source extraction,
++  3. candidate extraction,
++  4. deterministic ICP qualification,
++  5. signal assessment,
++  6. Clay export and human review.
++
++Gemini may extract candidate facts from supplied evidence. It cannot invent
++source URLs or override deterministic qualification rules. Unknown evidence
++stays unknown and is routed to Research Required / Needs Research.
++"""
++
++from __future__ import annotations
++
++import argparse
++import csv
++import hashlib
++import json
++import os
++import re
++import sys
++import time
++from collections import defaultdict
++from datetime import datetime, timezone
++from pathlib import Path
++from typing import Any
++from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
++
++from dotenv import load_dotenv
++from ddgs import DDGS
++from trafilatura import fetch_url, extract
++
++try:
++    from google import genai
++except ImportError:
++    genai = None
++
++
++# ---------------------------------------------------------------------------
++# Configuration
++# ---------------------------------------------------------------------------
++
++load_dotenv()
++
++ROOT = Path.cwd()
++DISCOVERY_DIR = ROOT / "account-discovery"
++EXPORT_DIR = ROOT / "exports"
++WORK_LOG_DIR = ROOT / "work-log"
++
++DISCOVERY_QUERIES_PATH = DISCOVERY_DIR / "discovery_queries.json"
++DISCOVERED_PATH = DISCOVERY_DIR / "discovered_companies.json"
++VERIFIED_PATH = DISCOVERY_DIR / "verified_companies.json"
++REJECTED_PATH = DISCOVERY_DIR / "rejected_companies.json"
++EVIDENCE_PATH = DISCOVERY_DIR / "evidence_register.json"
++CSV_PATH = EXPORT_DIR / "clay_accounts.csv"
++
++MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
++REQUEST_TIMEOUT = 20
++MAX_PAGE_CHARS = 6500
++MAX_TOTAL_PROMPT_CHARS = 105000
++MAX_RESULTS_PER_QUERY_DEFAULT = 5
++MAX_COMPANIES_DEFAULT = 150
++PAUSE_BETWEEN_REQUESTS = 0.25
++
++SEGMENTS = {
++    "FMCG Distributors": {
++        "priority": "Primary",
++        "slug": "fmcg_distributors",
++        "queries": [
++            'Nigeria FMCG distributor company depots warehouses distribution network',
++            'Nigeria food beverage consumer goods distributor regional depots company',
++            'Nigeria FMCG wholesale distributor company official website',
++        ],
++        "mandatory": "Evidence of a real distribution operation with multiple depots or significant warehousing AND evidence of trade receivables, retailer/dealer credit, or B2B collections.",
++    },
++    "Petrol Station Networks": {
++        "priority": "Primary",
++        "slug": "petrol_station_networks",
++        "queries": [
++            'Nigeria petrol station network operator multiple filling stations company',
++            'Nigeria fuel retail company station locations official website',
++            'Nigeria independent petrol station group 3 stations operator',
++        ],
++        "mandatory": "Evidence of at least three operating stations AND evidence relevant to daily cash/POS reconciliation or centralised collection/financial control.",
++    },
++    "Retail Chains / Supermarkets": {
++        "priority": "Primary",
++        "slug": "retail_chains_supermarkets",
++        "queries": [
++            'Nigeria supermarket chain multiple branches company locations',
++            'Nigeria grocery retail chain supermarket outlets official website',
++            'Nigeria retail supermarket group branch locations',
++        ],
++        "mandatory": "Verifiable evidence that the same operating business runs more than one retail location.",
++    },
++    "QSR Groups": {
++        "priority": "Secondary",
++        "slug": "qsr_groups",
++        "queries": [
++            'Nigeria quick service restaurant group multiple outlets locations',
++            'Nigeria fast food chain restaurant branches official website',
++            'Nigeria restaurant group multi outlet expansion company',
++        ],
++        "mandatory": "Evidence of a multi-outlet QSR / restaurant group, not a single independent restaurant.",
++    },
++    "Pharmacy Chains": {
++        "priority": "Secondary",
++        "slug": "pharmacy_chains",
++        "queries": [
++            'Nigeria pharmacy chain multiple branches locations company',
++            'Nigeria retail pharmacy group stores official website',
++            'Nigeria pharmacy network branches operator',
++        ],
++        "mandatory": "Evidence of a pharmacy operating group with multiple branches or locations.",
++    },
++    "Logistics / Haulage": {
++        "priority": "Emerging",
++        "slug": "logistics_haulage",
++        "queries": [
++            'Nigeria haulage company fleet logistics distribution services',
++            'Nigeria logistics company fleet depots operations official website',
++            'Nigeria FMCG haulage transport company fleet',
++        ],
++        "mandatory": "Evidence of an operating logistics/haulage business with a meaningful fleet, depot network, or recurring commercial distribution contracts.",
++    },
++    "Specialised Healthcare / Diagnostic Networks": {
++        "priority": "Emerging",
++        "slug": "specialised_healthcare_diagnostics",
++        "queries": [
++            'Nigeria diagnostic centre network multiple locations company',
++            'Nigeria private diagnostics group laboratory branches locations',
++            'Nigeria specialised healthcare provider multi centre network',
++        ],
++        "mandatory": "Evidence of an operating specialised healthcare or diagnostic provider with multiple centres/locations or a demonstrably structured network.",
++    },
++}
++
++# The two automation-priority signals selected in signals.md.
++SIGNAL_QUERIES = {
++    "FINANCE_RECRUITMENT": [
++        'Nigeria company "Finance Manager" vacancy FMCG distributor',
++        'Nigeria company "Financial Controller" vacancy supermarket retail chain',
++        'Nigeria company "Treasury Manager" vacancy logistics company',
++        'Nigeria company finance recruitment petrol station network',
++        'Nigeria company finance manager hiring pharmacy chain restaurant group',
++    ],
++    "MULTI_BRANCH_EXPANSION": [
++        'Nigeria company new supermarket branches expansion 2025 2026',
++        'Nigeria petrol station operator new stations commissioned 2025 2026',
++        'Nigeria FMCG distributor new warehouse depot expansion 2025 2026',
++        'Nigeria QSR restaurant chain new outlets expansion 2025 2026',
++        'Nigeria pharmacy chain new branches expansion 2025 2026',
++        'Nigeria diagnostic centre network new centres expansion 2025 2026',
++        'Nigeria logistics haulage company fleet depot expansion 2025 2026',
++    ],
++}
++
++# Segment-specific signals retained as supplementary evidence, not substitutes
++# for the two selected automated signals.
++SEGMENT_SIGNAL_TERMS = {
++    "FMCG Distributors": ["warehouse", "warehousing", "depot", "distribution agreement", "trade receivable"],
++    "Petrol Station Networks": ["station commissioned", "new station", "CNG", "non-fuel retail"],
++    "Retail Chains / Supermarkets": ["new branch", "new store", "new outlet", "finance controller"],
++    "QSR Groups": ["new outlet", "new restaurant", "centralised POS", "centralized POS"],
++    "Pharmacy Chains": ["acquisition", "new pharmacy", "new branch", "reconciliation"],
++    "Logistics / Haulage": ["fleet expansion", "new fleet", "haulage contract", "new depot"],
++    "Specialised Healthcare / Diagnostic Networks": ["new diagnostic centre", "new laboratory", "billing platform", "new centre"],
++}
++
++CLAY_COLUMNS = [
++    "Company Name",
++    "Company Domain",
++    "Company Website",
++    "Country",
++    "Operating Location",
++    "Segment",
++    "Segment Priority",
++    "Operating Status",
++    "Operating Model Evidence",
++    "ICP Evidence URL",
++    "ICP Evidence Summary",
++    "FMCG Warehousing Evidence",
++    "Trade Receivables Evidence",
++    "Station Count",
++    "Daily Reconciliation Evidence",
++    "ICP Qualification Status",
++    "Finance Recruitment Evidence",
++    "Finance Recruitment Source URL",
++    "Finance Recruitment Status",
++    "Expansion Evidence",
++    "Expansion Source URL",
++    "Expansion Status",
++    "Signal Combination",
++    "Signal Confidence",
++    "Commercial Angle",
++    "Company Enrichment Status",
++    "Contact Research Status",
++    "Human Review Status",
++]
++
++ALLOWED_SEGMENTS = set(SEGMENTS)
++TRACKING_PARAMS = {
++    "utm_source", "utm_medium", "utm_campaign", "utm_term",
++    "utm_content", "fbclid", "gclid", "mc_cid", "mc_eid",
++}
++
++# ---------------------------------------------------------------------------
++# Utilities
++# ---------------------------------------------------------------------------
++
++def utc_now() -> str:
++    return datetime.now(timezone.utc).isoformat()
++
++
++def stable_id(value: str, prefix: str = "C") -> str:
++    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:12].upper()
++    return f"{prefix}-{digest}"
++
++
++def normalise_url(url: str | None) -> str | None:
++    if not url:
++        return None
++    try:
++        p = urlsplit(url.strip())
++        if p.scheme.lower() not in {"http", "https"} or not p.netloc:
++            return None
++        query = [
++            (k, v) for k, v in parse_qsl(p.query, keep_blank_values=True)
++            if k.lower() not in TRACKING_PARAMS
++        ]
++        return urlunsplit((
++            p.scheme.lower(),
++            p.netloc.lower().removeprefix("www."),
++            p.path.rstrip("/"),
++            urlencode(query, doseq=True),
++            "",
++        ))
++    except Exception:
++        return None
++
++
++def domain_from_url(url: str | None) -> str:
++    if not url:
++        return ""
++    try:
++        host = (urlsplit(url).hostname or "").lower()
++        return host.removeprefix("www.")
++    except Exception:
++        return ""
++
++
++def clean_text(value: Any, limit: int = 1200) -> str:
++    if value is None:
++        return ""
++    if isinstance(value, (dict, list)):
++        value = json.dumps(value, ensure_ascii=False)
++    return re.sub(r"\s+", " ", str(value)).strip()[:limit]
++
++
++def write_json(path: Path, data: Any) -> None:
++    path.parent.mkdir(parents=True, exist_ok=True)
++    tmp = path.with_suffix(path.suffix + ".tmp")
++    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
++    os.replace(tmp, path)
++
++
++def read_json(path: Path, default: Any) -> Any:
++    if not path.exists():
++        return default
++    try:
++        return json.loads(path.read_text(encoding="utf-8"))
++    except Exception as exc:
++        raise RuntimeError(f"Could not parse {path}: {exc}") from exc
++
++
++def log(message: str) -> None:
++    print(message, flush=True)
++
++
++def keyword_present(text: str, words: list[str]) -> bool:
+... diff truncated ...
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:14:35+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 45,526 bytes
+- **SHA-256:** `e742537bf36bf932a824e96c76986948ad1ad3109c8000e6525dfd4d45da2d13`
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T10:18:54+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 11,187 bytes
+- **SHA-256:** `73ce4f5452d99533fe58a93c4a2b24db0d93f4b052d09bb7d9faad4defdeed9a`
+- **Previous path:** `account-discovery/discovery_queries.json.tmp`
+
+### Content Capture
+
+No previous in-memory version was available for comparison.
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T10:20:47+01:00
+- **Path:** `account-discovery/evidence_register.json`
+- **Size:** 159,734 bytes
+- **SHA-256:** `e71c98e1efa4400ce13d2066deb5e643beec1646fbcbc11ed8c09e9459574540`
+- **Previous path:** `account-discovery/evidence_register.json.tmp`
+
+### Content Capture
+
+No previous in-memory version was available for comparison.
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:33:02+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 45,501 bytes
+- **SHA-256:** `6982f8c63b9c7f68af627d616274654f8a97e65d047c6340bb86c5b274284e41`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -406,7 +406,7 @@
+     for i, source in enumerate(sources, 1):
+         log(f"Extract [{i}/{len(sources)}] {source['id']} {source['url']}")
+         try:
+-            downloaded = fetch_url(source["url"], timeout=REQUEST_TIMEOUT)
++            downloaded = fetch_url(source["url"])
+             text = extract(
+                 downloaded,
+                 include_comments=False,
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:33:04+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 45,501 bytes
+- **SHA-256:** `6982f8c63b9c7f68af627d616274654f8a97e65d047c6340bb86c5b274284e41`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:46:07+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 47,121 bytes
+- **SHA-256:** `39de4cc59af54869f765faacca971f1f680319322edfddf81036159027dc9b5f`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -46,6 +46,7 @@
+ from dotenv import load_dotenv
+ from ddgs import DDGS
+ from trafilatura import fetch_url, extract
++from trafilatura.settings import DEFAULT_CONFIG
+ 
+ try:
+     from google import genai
+@@ -73,6 +74,9 @@
+ 
+ MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+ REQUEST_TIMEOUT = 20
++TRAFILATURA_CONFIG = DEFAULT_CONFIG
++TRAFILATURA_CONFIG.set("DEFAULT", "DOWNLOAD_TIMEOUT", str(REQUEST_TIMEOUT))
++
+ MAX_PAGE_CHARS = 6500
+ MAX_TOTAL_PROMPT_CHARS = 105000
+ MAX_RESULTS_PER_QUERY_DEFAULT = 5
+@@ -402,39 +406,76 @@
+     full_pages = 0
+     snippets = 0
+     empty = 0
++    download_failures = 0
++    extraction_failures = 0
+ 
+     for i, source in enumerate(sources, 1):
+         log(f"Extract [{i}/{len(sources)}] {source['id']} {source['url']}")
++
+         try:
+-            downloaded = fetch_url(source["url"])
+-            text = extract(
+-                downloaded,
+-                include_comments=False,
+-                include_tables=True,
+-                favor_recall=True,
+-            ) if downloaded else None
+-
+-            if text and text.strip():
+-                source["content"] = clean_text(text, MAX_PAGE_CHARS)
+-                source["evidence_type"] = "FULL_PAGE_EXTRACTION"
+-                full_pages += 1
++            downloaded = fetch_url(
++                source["url"],
++                config=TRAFILATURA_CONFIG,
++            )
++
++            if not downloaded:
++                source["extraction_error"] = "Download returned no content."
++                source["content"] = source.get("snippet", "")
++                source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
++                download_failures += 1
++
+             else:
+-                source["content"] = source["snippet"]
+-                source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-                if source["content"]:
+-                    snippets += 1
+-                else:
+-                    empty += 1
++                try:
++                    text = extract(
++                        downloaded,
++                        include_comments=False,
++                        include_tables=True,
++                        favor_recall=True,
++                    )
++
++                    if text and text.strip():
++                        source["content"] = clean_text(text, MAX_PAGE_CHARS)
++                        source["evidence_type"] = "FULL_PAGE_EXTRACTION"
++                        source["extraction_error"] = None
++                        full_pages += 1
++                    else:
++                        source["extraction_error"] = (
++                            "Download succeeded, but Trafilatura "
++                            "could not extract meaningful text."
++                        )
++                        source["content"] = source.get("snippet", "")
++                        source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
++                        extraction_failures += 1
++
++                except Exception as exc:
++                    source["extraction_error"] = (
++                        f"Text extraction error: {type(exc).__name__}: {exc}"
++                    )
++                    source["content"] = source.get("snippet", "")
++                    source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
++                    extraction_failures += 1
++
+         except Exception as exc:
+-            source["extraction_error"] = str(exc)
+-            source["content"] = source["snippet"]
++            source["extraction_error"] = (
++                f"Download error: {type(exc).__name__}: {exc}"
++            )
++            source["content"] = source.get("snippet", "")
+             source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-            if source["content"]:
++            download_failures += 1
++
++        if source["evidence_type"] == "SEARCH_SNIPPET_ONLY":
++            if source.get("content"):
+                 snippets += 1
+             else:
+                 empty += 1
+ 
+-    log(f"\nExtraction totals: {full_pages} full pages, {snippets} snippets, {empty} empty")
++    log("\nExtraction summary:")
++    log(f"  Full-page extractions: {full_pages}")
++    log(f"  Snippet fallbacks: {snippets}")
++    log(f"  Empty records: {empty}")
++    log(f"  Download failures: {download_failures}")
++    log(f"  Extraction failures: {extraction_failures}")
++
+     return sources
+ 
+ 
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T10:46:08+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 47,121 bytes
+- **SHA-256:** `39de4cc59af54869f765faacca971f1f680319322edfddf81036159027dc9b5f`
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T10:47:09+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 11,187 bytes
+- **SHA-256:** `7c3234bfa651a6f1fb933dff034317f866b0a7451aa9753598a2201d093958eb`
+- **Previous path:** `account-discovery/discovery_queries.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
+ {
+-  "generated_at": "2026-11-27T09:18:54.255531+00:00",
++  "generated_at": "2026-11-27T09:47:09.137014+00:00",
+   "approved_segments": {
+     "FMCG Distributors": {
+       "priority": "Primary",
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T10:55:38+01:00
+- **Path:** `account-discovery/evidence_register.json`
+- **Size:** 574,247 bytes
+- **SHA-256:** `987a29aa2ddad03ec0bc2533f893f3260fc75f035720c9bc53533c18fc6d32ac`
+- **Previous path:** `account-discovery/evidence_register.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
+ {
+-  "generated_at": "2026-11-27T09:20:47.824769+00:00",
++  "generated_at": "2026-11-27T09:55:38.650138+00:00",
+   "model": "gemini-3.1-flash-lite",
+   "approved_segments": [
+     "FMCG Distributors",
+@@ -14,18 +14,80 @@
+     "FINANCE_RECRUITMENT",
+     "MULTI_BRANCH_EXPANSION"
+   ],
+-  "search_failures": [
+-    {
+-      "query": "Nigeria FMCG distributor company depots warehouses distribution network",
++  "search_failures": [],
++  "sources": [
++    {
++      "id": "D00001",
++      "title": "FMCG Distributions Ltd – –",
++      "url": "https://fmcgdistribution.org",
++      "domain": "fmcgdistribution.org",
++      "snippet": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. u000bIf you are looking for a provider of efficient and wide- reaching distribution for your brand (s) in Nigeria, then you have come to the right place!",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "error": "error sending request for url (https://search.yahoo.com/search;_ylt=WpxHSEe4dAnZrN-ZS-L90H3B;_ylu=EXoXVhY_5Apdjd-_88L7yY3aaBfwJEjoJjLUouk3RWczSdo?p=Nigeria+FMCG+distributor+company+depots+warehouses+distribution+network) > operation timed out",
+-      "retrieved_at": "2026-11-27T09:19:09.719467+00:00"
+-    }
+-  ],
+-  "sources": [
+-    {
+-      "id": "D00001",
++      "retrieved_at": "2026-11-27T09:47:14.096757+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. If you are looking for a provider of efficient and wide- reaching distribution for your brand(s) in Nigeria, then you have come to the right place!",
++      "extraction_error": null
++    },
++    {
++      "id": "D00002",
++      "title": "FMCG Distribution – Fortune Network Services",
++      "url": "https://fortunenetworkservices.com/fmcg",
++      "domain": "fortunenetworkservices.com",
++      "snippet": "With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T09:47:14.096905+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Close (Authorized Distributor in Africa) At Fortune Network Services, we are proud to be recognized as a key distributor in Nigeria’s FMCG (Fast-Moving Consumer Goods) sector, delivering value and reliability across the supply chain. With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria. - Packaged Foods - Snacks - Non-Alcoholic Beverages - Alcoholic Beverages - Chocolates - Biscuits And many more everyday essentials Our diverse FMCG portfolio is backed by a strong logistics and distribution infrastructure, we ensure efficient warehousing, timely delivery, and market reach in both urban and rural regions. Our commitment to quality, speed, and customer satisfaction has positioned us as a top-tier distributor in Nigeria’s FMCG landscape. Whether you're a brand looking to penetrate the Nigerian market or a business in need of reliable product supply, Fortune Network Services is your trusted distribution partner. Contact Us info@fortunenetworkservices.com +(234) 017006350 No 4 Okunola Martins Close, Off Okotie Ebo street, Awolowo Road Ikoyi Lagos, Nigeria. Copyright 2022 by Fortune Group",
++      "extraction_error": null
++    },
++    {
++      "id": "D00003",
++      "title": "Welcome to All Brands & Commodities Distribution Limited ...",
++      "url": "http://abcd.com.ng",
++      "domain": "abcd.com.ng",
++      "snippet": "1 day ago · We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T09:47:14.096971+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "- Retail Distribution Experts We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives. - Trade Professionals With our clear understanding of the trade structure, we offer our clients exciting distribution experience in a fragmented Trade such as Nigeria. - Fit-For-Channel Infrastructure We deploy Fit for Channel Direct-to-Retail infrastructures to ensure that channel and territory potentials are harnessed.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00004",
++      "title": "Nigerian FMCG Distribution Company — P&E Distribution",
++      "url": "https://pedistributions.com",
++      "domain": "pedistributions.com",
++      "snippet": "P&E Distribution is a Nigerian FMCG distributor headquartered in Ibadan, currently delivering to supermarkets and retail stores in Oyo, Ogun, Osun, Ondo and Lagos, and building towards a national network.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T09:47:14.097021+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Coverage is listed by state. Delivery to a specific town or address is confirmed by our sales team. Future expansion We plan to grow beyond our current states over time. Additional states will only be listed here once deliveries are confirmed. ABOUT P&E DISTRIBUTION Who We Are and Who We Serve P&E Distribution is a growing Nigerian FMCG distribution company headquartered in Ibadan, Oyo State. We are a distributor of Pamphills Yogurt and currently deliver directly to supermarkets and retail stores across Oyo, Ogun, Osun, Ondo and Lagos states. We supply businesses only and do not sell directly to consumers. Our long-term ambition is to become a leading FMCG distribution company across Nigeria. Currently serving five states, we will extend our distribution network state by state as capacity grows. Whether you’re a brand owner, retailer, or business partner, P&E Distribution is your reliable partner for market expansion — today in Oyo, Ogun, Osun, Ondo and Lagos, and growing across Nigeria. Stronger Partnerships Wider Market Reach Sustainable Growth",
++      "extraction_error": null
++    },
++    {
++      "id": "D00005",
++      "title": "Euro Mega Atlantic Nigeria Ltd | Premier FMCG Distribution",
++      "url": "https://euro-mega.net",
++      "domain": "euro-mega.net",
++      "snippet": "Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T09:47:14.097067+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Nigeria's Premier Distribution Network Powering the Nation's Supply Chain Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria. Our Portfolio Featured Brands & Categories Household So Klin Premium Detergents & Household Cleaners Good Mama Clean Home, Happy Family Food Supreme Noodles Every Bite, Supremely Right Beverages Top Café Premium Coffee & Beverages 2014 Incorporated 4+ Major Brands Who We Are Modern Nigeria. Euro Mega Atlantic Nigeria Limited (EMANL) is a Sales and Distribution company for Non-Food and Food products. Incorporated in 2014 for the sales and distribution of fast-moving consumer goods, with its corporate headquarters in Lagos, Nigeria. Proud distributor of So Klin, Good Mama Detergent and also distributes Supreme Noodles and Top Café. - Extensive Depot & Warehouse Infrastructure - Nationwide Reach in Lagos, Abuja, Ibadan & Beyond - Comprehensive Sales Force Management Our Expertise Operational Excellence We provide end-to-end logistics solutions tailored for high-volume FMCG distribution. Strategic distribution networks ensuring timely delivery from factory to shelf across all major regions. Secure, climate-controlled storage facilities optimized for inventory turnover and preservation. Data-driven merchandising strategies and sales force management to maximize market penetration. We operate across key economic corridors to ensure speed and reliability. Get In Touch Ready to partner with Euro Mega Atlantic? Reach out to our sales team for a quote or distributor registration. 1, Henry Carr Street, Oba Akran, Ikeja, Lagos, Nigeria. Our Head Office Operational Status Active & Operational",
++      "extraction_error": null
++    },
++    {
++      "id": "D00006",
+       "title": "LS Foods Limited | FMCG Food Distributor In Nigeria",
+       "url": "https://lsfoodslimited.com",
+       "domain": "lsfoodslimited.com",
+@@ -33,13 +95,13 @@
+       "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:13.898802+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "Authorised FMCG Food Distributor In Nigeria. With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00002",
++      "retrieved_at": "2026-11-27T09:47:18.631047+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved. LS Foods Limited is a leading food distribution company built on the foundation of trust, efficiency, and an unwavering commitment to quality. We connect top food manufacturing brands with wholesalers, retailers, supermarkets, and end consumers across Nigeria — ensuring that the right products reach the right people at the right time. Founded on the belief that every Nigerian household deserves access to quality, affordable food products, we have grown into a formidable force in the FMCG distribution sector. Our operations span multiple states, our partnerships span the best brands in the industry, and our promise is simple: consistent supply, fair pricing, and exceptional service — every time. To provide reliable, efficient, and cost-effective food distribution services, ensuring that quality FMCG products are consistently accessible to businesses and households across Nigeria. To be the most trusted and expansive FMCG distribution partner in Nigeria, bridging the gap between world-class manufacturers and the everyday consumer. Authentic, quality-assured products directly from the source. Integrated operations ensuring zero supply chain gaps. Full transparency and integrity in every transaction. Dedicated professionals serving your business with speed and accuracy. Four core service pillars that drive our operations and deliver value to our partners. 01 Bulk supply to traders, markets, and distributors with unmatched reliability. 02 Stocking supermarkets, shops, and kiosks with reliable, consistent inventory. 03 Large-volume order fulfilment and logistics for industrial and institutional clients. 04 Dedicated account support, after-sales follow-up, and trade relationship management. We partner with a diverse range of customers across the supply chain to ensure quality products reach every table. Supplying bulk quantities to distributors and major market hubs with unmatched reliability. Stocking neighborhood shops and kiosks with fast-moving, high-demand inventory. Delivering premium packaged goods to modern trade outlets and grocery marts. Ensuring families get fresh, nutritious, and affordable food staples every day. The Right Products. The Right Price. The Right Time — Every Time. Essential everyday food supplies sourced from trusted manufacturers and mills. Includes: - Flour & grains - Sugar & salt - Tomato products - Condiments High-quality cooking oils and kitchen essentials for households, retailers, and businesses. - Vegetable oil - Palm oil - Specialty cooking oils - Cooking ingredients Reliable packaged consumer goods for modern retail and everyday consumption. - Dairy products - Beverages - Packaged foods - Canned foods We collaborate with the world's leading FMCG brands to bring quality products to your shelves.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00007",
+       "title": "List of Food Distribution Companies in Nigeria Ensuring Food ...",
+       "url": "https://finelib.com/business/food/food-distribution",
+       "domain": "finelib.com",
+@@ -47,13 +109,13 @@
+       "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:13.898911+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00003",
++      "retrieved_at": "2026-11-27T09:47:18.631144+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers. List your food distribution business to reach food producers and retailers seeking distribution services across Nigeria. | Food Distribution Ajao Food Services is a major distributor to many food production companies for retailers and consumers. KM2 CocaCola Road, Off Oju Ore Roundabout Station, Sango Ota, Ogun State Nigeria 0903 693 7618 Ammouri Foods specialises in the baking and distribution of snacks, breads and pastries and is lcated in Ogun State Nigeria. Fareast Mercantile Co. Limited is the makers and distributors of Similac, geisha, isomil, ovaltine and Heinz food products. 80B, Lafiaji Dolphin Estate, Dolphin Estate Eti Osa, Lagos Nigeria 0909 5325 236, 0909 5325 229 jollof.com, provides cup cakes, catering services & events management. Next International Nigeria Limited is a distributor of fast moving consumer goods in Nigeria with products in drinks and liquors, babies & kiddies products, frozen food, cosmetics, beverages and more. Opeyemi Foods is a major distributor to many food production companies for retailers and consumers. 22 Makera Road Kakuri, Kaduna South, Kaduna State Nigeria 0819 175 8306, 0819 175 8306, 0809 906 0670 Rafofoods Limited offers food manufacturing and distribution services on pando yam, wheat flour and rice in Nigeria. The Essential Organic Food Company is into the distribution of organic food products walnut, coca, cashew, vanilla almond milk and much more. Wigmore Wholesale offers distribution services in grocery, fruits & vegetables, toiletries and lots more. | |",
++      "extraction_error": null
++    },
++    {
++      "id": "D00008",
+       "title": "Top 20 FMCG Companies in Nigeria in 2026 - Duplo",
+       "url": "https://tryduplo.com/blog/top-20-fmcg-companies-in-nigeria",
+       "domain": "tryduplo.com",
+@@ -61,13 +123,13 @@
+       "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:13.898974+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "Sep 16, 2026 · Nigeria's listed consumer goods sector crossed NGN 3.5 trillion in H1 2026. Here are the top 20 FMCG companies and how distributors can manage payments at scale.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00004",
++      "retrieved_at": "2026-11-27T09:47:18.631207+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "The FMCG sector is a vital contributor to Nigeria’s GDP, being the fourth-largest sector in the economy. It creates employment for more than three million people. Nigeria’s consumer goods industry has continued to demonstrate resilience in 2026. The listed consumer goods sector crossed NGN 3.5 trillion in combined revenue in the first half of 2026, with the top 10 companies generating combined profits of NGN 601.74 billion during the period. BUA Foods alone accounted for 49.47% of that combined profit, recording NGN 292.26 billion in profit after tax and a net profit margin of 38.20%, the highest in the sector. The results reflect a sector that is learning to do more with less: reformulating products to incorporate local inputs, investing in operational efficiency, and building financial discipline into the distribution chain. For distributors working with these companies, the pressure on margins makes payment and cash flow management more consequential than ever. The various consumer goods companies in Nigeria have been broadly grouped into three categories: - Household care - Personal care - Food and beverages ‍The Current State of Nigeria’s FMCG Market Strong Profits Despite Flat Revenue Growth Nigeria’s top 10 listed consumer goods companies generated more than NGN 3.5 trillion in combined revenue in H1 2026 and NGN 601.74 billion in combined profit after tax. The growth is coming from cost controls, price increases, and operational efficiency rather than from increased consumer spending volumes. Revenue growth remained largely flat across many companies despite widespread price increases, indicating that volume pressure from weakening purchasing power is offsetting the benefit of higher prices per unit. Rising Credit Sales Exposure One of the most significant trends in Nigeria’s FMCG sector in 2026 is the surge in trade receivables. At Nestlé Nigeria, trade receivables surged almost fivefold to NGN 26.9 billion in Q1 2026 from NGN 5.4 billion in the same period of 2025. At NASCON Allied Industries, receivables represented more than 150% of quarterly revenue. Weakening consumer spending power is forcing FMCG companies to extend more credit to their distribution networks, which increases the pressure on distributors to manage collections and cash flow tightly. Local Sourcing and Cost Adaptation To cut the rising costs of imports, FMCG companies are reformulating products and shifting toward more local inputs. Unilever has pivoted to brands that incorporate more local sourcing. This trend is reducing forex dependency but requires distributors to stay close to product changes and adapt their sales positioning accordingly. Our FMCG Payments Playbook covers this extensively. Top 20 FMCG Companies in Nigeria As Africa’s largest consumer-goods producer, Nigeria has more than 100 listed FMCG companies. Selecting the top names from this list wasn’t easy. Using the criteria below, we narrowed it down to the final twenty. - Revenue - Product Range - Cross-country Penetration - The popularity of product range If you are looking for some of the best in this industry, these are the top 20 FMCG companies in Nigeria: - Dangote Group - Nestlé Nigeria Plc - BUA Foods Plc - Nigerian Breweries Plc - Unilever Nigeria Plc - Guinness Nigeria Plc - Cadbury Nigeria Plc - Flour Mills of Nigeria (FMN) - Honeywell Flour Mills Plc - PZ Cussons Nigeria Plc - NASCON Allied Industries Plc - FrieslandCampina Wamco Nigeria Plc - Dufil Prima Foods (Indomie) - Promasidor Nigeria Limited - Chi Limited - Coca-Cola HBC Nigeria Limited - Seven-Up Bottling Company - International Breweries Plc - Reckitt Benckiser Nigeria - UAC of Nigeria Plc Every month, new companies spring up, and existing ones release new products. Each has its own list of products, but how do you know which ones are the best for your distribution business? What stands them out among consumers? One word: Research! Take time to research each company thoroughly and understand how their products perform in your area. 👉 Read more: How to Start a Successful FMCG Distribution Business in Nigeria, Cost Control and Efficiency in FMCG Operations: 4 Strategies to Consider The Payment Challenge Every FMCG Distributor Knows Distributing for any of the companies above means collecting from dozens of retailers, paying principal suppliers on tight terms, and reconciling transactions that arrive without reference numbers throughout every working day. With trade receivables rising sharply across the sector, the pressure on distributors to collect efficiently and pay reliably has never been higher. Most Nigerian FMCG distributors are managing this across spreadsheets, multiple bank portals, and WhatsApp approval chains. A distributor collecting from 200 active retailers making two to three payments per month is managing 400 to 600 individual payment matching exercises every month. At 15 minutes per unmatched transfer, that is up to 150 hours of finance team time every month on a process that should be automatic. How FMCG Distributors Can Thrive in 2026 1. Embrace Digital Payment Solutions Modern distributors are adopting digital payment platforms that enable seamless transactions with retailers while providing real-time visibility into cash flow and outstanding receivables. With FMCG companies extending more credit across their distribution networks, having accurate real-time receivables data is no longer optional. For distributors operating as registered entities, NRS e-invoicing compliance is also now a mandatory part of doing business digitally. 2. Optimise Working Capital Management With high interest rates and rising credit sales exposure across the sector, efficient working capital management is critical. Focus on reducing Days Sales Outstanding through better credit management, negotiating favourable payment terms with principals, and leveraging technology for faster invoice processing and payment collection. 3. Data-Driven Decision Making Understanding sales patterns, inventory turnover, and retailer performance enables better decisions. Distributors who leverage analytics can optimise stock levels, identify high-performing products, and allocate resources more efficiently in a market where margins are thin and getting thinner. 4. Build Stronger Retailer Relationships Successful distributors are providing credit facilities to trusted retailers, offering merchandising support, and creating loyalty programmes to incentivise consistent purchases. In a marke",
++      "extraction_error": null
++    },
++    {
++      "id": "D00009",
+       "title": "Fortunes Enterprises — Consumer Goods Wholesale Distributor ...",
+       "url": "http://fortunesenterprises.com.ng",
+       "domain": "fortunesenterprises.com.ng",
+@@ -75,13 +137,13 @@
+       "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:13.899032+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "Fortunes Enterprises is a consumer goods wholesale distributor in Nigeria. We purchase FMCG products in bulk from manufacturers and sell wholesale to retailers, supermarkets, shops, and open market traders.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00005",
++      "retrieved_at": "2026-11-27T09:47:18.631283+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Consumer Goods Wholesale Distributor · Nigeria goods wholesale. Fortunes Enterprises purchases fast-moving consumer goods (FMCG) in bulk from manufacturers and suppliers, then sells them at wholesale prices to retailers, supermarkets, shops, and open market traders across Nigeria. We buy consumer goods in bulk from FMCG manufacturers and authorised suppliers at competitive rates. Goods are received, verified, and stored in our organised multi-branch depots until ordered. We resell those goods at wholesale prices to retailers, traders, and businesses across Nigeria. Orders are delivered to our retail and business customers via our own fleet or collected from depot. Our Business Model Fortunes Enterprises is a consumer goods wholesale distribution company. We do not manufacture products. We purchase finished consumer goods in large quantities from FMCG manufacturers and authorised suppliers, store them in our warehouses, and resell them at wholesale prices to businesses that need them. 01 Fortunes Enterprises purchases consumer goods — including dairy products, beverages, food items, and household products — directly from manufacturers and authorised distributors in large quantities. 02 All purchased goods are received, inspected, and stored in our organised warehouses. We maintain stock across multiple branches to ensure consistent availability for our customers. 03 We sell these goods at wholesale prices to retailers, supermarkets, provision stores, pharmacies, kiosks, and open market traders who stock their shelves and sell directly to end consumers. 04 Orders placed by our retail customers are fulfilled from our warehouse stock and delivered to them via our own fleet or collected in-person from our depots. Who We Sell To Our customers are businesses, not individual consumers. We supply wholesale to: Supermarkets & Retail Stores Provision Stores & Kiosks Open Market Traders Sub-Distributors & Wholesalers Hotels, Restaurants & Canteens Institutional & Bulk Buyers Company Profile Fortunes Enterprises is a registered consumer goods wholesale distribution company based in Nigeria. Our business activity is the bulk purchase of fast-moving consumer goods (FMCG) — including dairy, beverages, food products, and household items — from manufacturers and authorised suppliers, and the subsequent wholesale resale of those goods to retailers, provision stores, supermarkets, and open market traders. We do not sell directly to individual consumers. Our customers are businesses and traders who purchase from us in quantity to supply their own customers. We operate from organised warehouses, maintain multi-branch stock across depots, and run a tracked delivery fleet to fulfil customer orders. [ Depot to Door ] Warehouse Stock received, verified, and logged by branch. Distribution Hub Orders consolidated and routed to the fleet. Retail Shelf Delivered on schedule, ready to sell. Partner Ledger We carry and distribute trusted FMCG names across dairy, beverages, and household categories. 01 Friesland Campina Dairy & Nutrition 02 Nestlé Food & Beverages 03 Promasidor Dairy & Beverages 04 Chi Limited Juice & Dairy 05 Dano Foods Dairy & Nutrition Product Categories These are the categories of FMCG products we purchase from manufacturers and resell wholesale to retailers and traders. Milk, milk powder, and nutrition brands for households and retailers. Juices, water, and soft drinks stocked across every depot. Pantry staples, seasoning cubes, and packaged food essentials. Soaps, detergents, and everyday household care products. Trusted baby food and care essentials for growing families. Biscuits, sweets, and snack brands moved in volume. Operations not a guess. Every branch runs on the same recorded process — so stock counts hold up and nothing moves unaccounted for. POS Point of Sale Every sale recorded the moment it happens, across every branch. GRN Goods Received Notes Incoming stock is checked and logged the moment it lands. TRF Stock Transfers Inventory moves between branches with a clear paper trail. PO Purchase Orders Restocking runs on approvals, not assumptions. VIS Multi-Branch Visibility Stock levels for every branch, visible from one place. RPT Reporting Sales, stock, and margin reports, ready when you need them. Why Fortunes On-schedule drops from depot to door, tracked end to end. Wholesale and retail rates set upfront, no surprises later. What's logged as available is what's actually on the shelf. One point of contact for every account, every order. Dispatch shelves stocked. Reach out for wholesale pricing, bulk orders, or a new distribution account. Warehouse [ Add your warehouse / office address ] Phone [ Add phone number ] Email [ Add email address ] Hours [ Add operating hours ]",
++      "extraction_error": null
++    },
++    {
++      "id": "D00010",
+       "title": "25 Top Food Industry Companies in Nigeria · November 2026",
+       "url": "https://f6s.com/companies/food-industry/nigeria/co",
+       "domain": "f6s.com",
+@@ -89,27 +151,13 @@
+       "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:13.899083+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "Nov 1, 2026 · Wangaraufoods is a Nigerian food production, processing, packaging, and distribution company delivering premium Nigerian food products to local consumers, diaspora households, retailers, supermarkets, and B2B buyers worldwide.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00006",
+-      "title": "FMCG Distributions Ltd – –",
+-      "url": "https://fmcgdistribution.org",
+-      "domain": "fmcgdistribution.org",
+-      "snippet": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. u000bIf you are looking for a provider of efficient and wide- reaching distribution for your brand (s) in Nigeria, then you have come to the right place!",
+-      "search_query": "Nigeria FMCG wholesale distributor company official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:19.563026+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. u000bIf you are looking for a provider of efficient and wide- reaching distribution for your brand (s) in Nigeria, then you have come to the right place!",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00007",
++      "retrieved_at": "2026-11-27T09:47:18.631347+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "We think you might be a bot To regain access, please make sure that cookies and JavaScript are enabled before reloading the page. Please email support@f6s.com with the info below if you think this is an error: IP: 102.88.106.128 Request ID: q9i0BuH3ABu4ToS9EkFm55GQlWANyvSeCO5Q7Papf1pMrVrIVg6sSA== © 2026 F6S Network Limited. All rights reserved. F6S is a registered trademark.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00011",
+       "title": "Wholesale FMCG Distributor in Nigeria | DOPASS Company Ltd",
+       "url": "https://dopasscompany.com",
+       "domain": "dopasscompany.com",
+@@ -117,27 +165,13 @@
+       "search_query": "Nigeria FMCG wholesale distributor company official website",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:19.563134+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "DOPASS Company Ltd is a leading FMCG wholesale and distribution company in Nigeria, supplying beverages, noodles, groceries, detergents and household products.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00008",
+-      "title": "Nigerian FMCG Distribution Company — P&E Distribution",
+-      "url": "https://pedistributions.com",
+-      "domain": "pedistributions.com",
+-      "snippet": "Whether you’re a brand owner, retailer, or business partner, P&E Distribution is your reliable partner for market expansion — today in Oyo, Ogun, Osun, Ondo and Lagos, and growing across Nigeria.",
+-      "search_query": "Nigeria FMCG wholesale distributor company official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:19:19.563194+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "Whether you’re a brand owner, retailer, or business partner, P&E Distribution is your reliable partner for market expansion — today in Oyo, Ogun, Osun, Ondo and Lagos, and growing across Nigeria.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00009",
++      "retrieved_at": "2026-11-27T09:47:19.678318+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Your Trusted FMCG Distribution Partner DOPASS COMPANY LIMITED is a multinational company incorporated in Nigeria under the Laws of the Federal Republic of Nigeria with RC number BN2657748 and whose registered office is located at No 77 Lagos Line, Etimedem Park Calabar, Cross River State, Nigeria. Our online store makes it easy to browse products, place orders, and request quotations for bulk purchases. Whether you are buying for your home, shop, or business, DOPASS Company Ltd is your dependable partner for quality products, convenient shopping, and exceptional service Reliable Distribution Services DOPASS COMPANY LIMITED is a key distribution company with a federal government authorized partnership franchise to: GUINNESS NIGERIA PLC- Guinness Malta can, Pineapple Smirnoff Ice, Orijin, more NIGERIA BREWERIES PLC- Heineken, 33 Export, Life, more CHECKERS AFRICA LIMITED- Checkers custard 3-in-1 milk, more ASPIRA- Viva Detergent: Viva 80g, viva 170g, more EXPAND GLOBAL INDUSTRIES LIMITED- Waw 80g, waw 60g, more MULTIPRO CONSUMER PRODUCTS LIMITED- INDOMIE : Super Pack Indomie , Hungry man, more PRIMERA FOODS NIGERIA LIMITED- Top cafe: 3 in 1 Tea, Supreme Noodles, more EUROMEGA ATLANTIC NIGERIA LIMITED- Good Mama Detergent, So Klin Detergent,more DARAJU INDUSTRIES LIMITED- Extreme Charcoal Toothpaste, Mymy Toothpaste, more MAMUDA CARE LIMITED- Mama Joy Detergent: Mama joy 85g, Mama joy 180, Mama joy 800g, More SHALINA HEALTHCARE NIGERIA LIMITED- Shaltoux, Epiderm Cream, more OUR COMPANY COVERAGE AREAS: 1. NIGERIAN 2. CAMEROON 3. GUINEA REPUBLIC 4. CHAD 5. GHANA 6+ Years of experience",
++      "extraction_error": null
++    },
++    {
++      "id": "D00012",
+       "title": "Nigeria Petrol Station Companies - Top Players' List",
+       "url": "https://mordorintelligence.com/industry-reports/nigeria-petrol-station-market/companies",
+       "domain": "mordorintelligence.com",
+@@ -145,13 +179,13 @@
+       "search_query": "Nigeria petrol station network operator multiple filling stations company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:19:22.922009+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "List of the top Nigeria Petrol Station companies based on extensive research conducted by Mordor Intelligence analysts and expert advisors that identified these brands to be the leaders and major players in the Nigeria Petrol Station sector.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00010",
++      "retrieved_at": "2026-11-27T09:47:23.965401+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "MI Company Positioning Matrix: Nigeria Petrol Station Market Evaluation Parameters MI Matrix Go to MI Matrix MI Company Positioning Matrix The MI Company Positioning Matrix is a comprehensive framework designed to evaluate and position companies within a specific market segment based on two main dimensions: Market Influence and Organizational Agility. This framework helps stakeholders understand the relative positioning of companies based on their current market impact and their ability to adapt and thrive in a dynamic environment. The Matrix is divided into four quadrants that illustrate different strategic positions: - Market Titans (Upper Right Quadrant): Companies positioned here indicate robust market presence and strong adaptability to future trends. - Established Players (Lower Right Quadrant): These companies have strong current performance and potential for strategic adjustments to enhance flexibility. - Innovative Contenders (Upper Left Quadrant): Positioned with high agility, these companies are innovative and well-prepared for future opportunities, focusing on growth and expansion. - Aspiring Challengers (Lower Left Quadrant): Companies in this quadrant offer specialized products or services, emphasizing targeted strategies and unique market segments. MI Company Positioning Matrix: Nigeria Petrol Station Market Company Profiles | Company Profiles | | | |---|---|---| | Company | Market Influence Summary | Organizational Agility Summary | |---|---|---| | Market Titans | | | | TotalEnergies SE | Establishing comprehensive service offerings and highly consistent quality standards, with innovative energy solutions and sustainability initiatives. | Extensive use of streamlined processes and advanced technology to adapt quickly without sacrificing service quality, ensuring operational excellence. | | National Nigerian Petroleum Corporation | Strong governmental ties and pivotal role in the upstream and downstream markets, leveraging national infrastructure projects. | Efficient coordination among subsidiaries, utilizing robust infrastructure to navigate complex market conditions and maintain steady output. | | Sharon Group Nigeria | Emphasizes localized presence and customer engagement, while enhancing service delivery through regional partnerships and alliances. | Proactive decision-making supported by strong local networks, enabling effective resource allocation and rapid resolution of regional challenges. | | Oando PLC | Broadening product offerings while maintaining competitive pricing strategies to ensure favorable market standing. Strong brand loyalty among diverse consumer bases. | Efficient internal processes and cross-functional teams drive quick adaptation to changing conditions, while maintaining consistent service levels. | | MRS Holdings Ltd | Focused diversification in services with a stable operational base, creating a unique position through customized service options. | Fostering adaptive culture through training and development initiatives, ensuring resourceful response to evolving customer needs and market trends. | | Aspiring Challengers | | | | Almoner Petroleum and Gas Limited | Focusing on niche markets within regional boundaries with limited outreach. Opportunities focus on refining core offerings. | Responding to market demands through small-scale operations and focusing on incremental improvements. Exploring strategic partnerships for growth opportunities. | Get hard to find intelligence on your customers, suppliers, partners and competitors-backed with on-the-gorund-data. - In-depth company profiles - Segment level market shares - Strategy assessment and SWOT analysis - Product portfolio and pricing details - Identification and shortlisting of potential partners - Need analysis and unmet needs - Purchase and usage behavior - Partner/customer feedback and satisfaction Market Overview The Nigerian petrol station market continues to show strong dynamics even amidst evolving regulatory frameworks and shifting consumer behaviors. Key players such as TotalEnergies SE and the Nigerian National Petroleum Corporation (NNPC) are pivotal, leveraging their established infrastructure and extensive distribution networks to maintain significant market share. These companies benefit from economies of scale, which help in optimizing their revenue streams despite volatile petrol pricing in Nigeria. This scenario presents an attractive target for independent petroleum marketers seeking to carve out niche segments within the larger framework of the petrol station industry. With a diverse fuel distribution strategy, these marketers are focusing on localized products and services tailored to specific regions, thereby enhancing market competitiveness. Strategic Growth through Localized Expansion Companies like Sharon Group Nigeria and Oando Plc are pursuing strategic growth through targeted, localized expansion. The focus is on increasing petrol station growth in Nigeria by leveraging regional insights and consumer trends, thereby fueling their competitive edge in metropolitan and rural markets. This approach is particularly essential in addressing the varying fuel demands and preferences, notably across different tiers of Nigerian society and urban versus rural settings. By capitalizing on local competitive dynamics and streamlined distribution channels, these companies are achieving efficiencies that enhance their market value proposition. Regulatory Influence and Import Dynamics The downstream oil sector in Nigeria is experiencing significant shifts due to changing regulatory landscapes, impacting both domestic operations and international trade interactions. With fuel import regulations undergoing constant evaluation, businesses need to strategically align their operations to meet compliance standards while ensuring supply integrity. NNPC's role in regulating fuel supply chains in Nigeria is critical, influencing petrol station competition and impacting the strategic decisions of players like MRS Holdings Ltd and Almoner Petroleum and Gas Limited. Fuel Subsidies and Pricing Mechanisms The impact of fuel subsidies remains a perennial theme within the Nigeria petroleum sector analysis, with profound impacts on petrol pricing mechanisms and consumer behavior. Despite the challenges associated with subsidy adjustments, fuel pricing strategies are crucial for maintaining market equilibrium and driving industry sales. Considerations around these subsidies not only affect",
++      "extraction_error": null
++    },
++    {
++      "id": "D00013",
+       "title": "Top 10 Trusted Filling Stations in Nigeria (2026) - Nigerian ...",
+       "url": "https://nigerianqueries.com/filling-stations-in-nigeria",
+       "domain": "nigerianqueries.com",
+@@ -159,13 +193,13 @@
+       "search_query": "Nigeria petrol station network operator multiple filling stations company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:19:22.922098+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "Oct 6, 2026 · According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly.",
+-      "extraction_error": "fetch_url() got an unexpected keyword argument 'timeout'"
+-    },
+-    {
+-      "id": "D00011",
++      "retrieved_at": "2026-11-27T09:47:23.965531+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Top 10 Trusted Filling Stations in Nigeria (2026) According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly. With many popular petrol stations located on every major route in Nigeria, it can be daunting to know which of these filling stations in the country sell fuel at the original market price. These service stations can also be found in public places, particularly in urban areas. Because of its profitability, the oil and gas industry attracts many entrepreneurs. Based on where they are located in the country, several filling stations produce between ₦1 to ₦3 million per day. According to our analysis, starting a retail petrol station business in Nigeria today would cost around ₦70 million. Determining the right pumping station to refill your vehicle in Nigeria can be tough due to the large number of them. With fuel pump price sold at over ₦600 per litre, this information will assist you in determining which of Nigeria’s richest filling stations provide the best fuelling operations with this list of the country’s top fuel stations that are considered the best in the downstream sector. TOP 10 TRUSTED FILLING STATIONS IN NIGERIA (2026) The following are this year’s top rated renowned petrol filling stations in Nigeria’s downstream sector, in no particular order: OANDO FILLING STATION (NNPC) NNPC formerly (Oando) is a well-known Nigerian and one of Africa’s largest fuel stations. At least one Oando fueling station can be found in every Nigerian state. Oando has long been regarded as one of Nigeria’s greatest gas stations. Since its inception, Oando filling station has grown in popularity, with locations in all of the country’s major cities. Oando was previously known as ESSO, and it was founded in 1956. Oando’s significant stockholders include Adewale Tinubu and Omamofe Boyo. As a result, it is an independent oil and gas company. TOTAL FILLING STATION Total is without a doubt one of Nigeria’s wealthiest filling stations, with facilities in all 36 states. Total filling stations have been in operation in Nigeria for more than fifty years, with 600 stations presently in service across the country. The very first Total fueling station opened in Yaba, Lagos state, in 1956. Total aims to give high-quality products and excellent customer service. As a result, they are rendered MOBIL FILLING STATION Mobil is Nigeria’s third richest filling station, featuring a decent fuel meter. This is a well-known gas station and petrol station that may be found all throughout the country. ExxonMobil is a multinational firm that owns Mobil. In Nigeria’s South South states, such as Cross Rivers, Akwa Ibom, and Rivers, Mobil filling stations are more widespread. Other states where the stations can be found include Lagos, Imo, Delta, and others. CONOIL FILLING STATION Conoil has been operating independently in Nigeria for far more than 26 years. It was previously known as National Oil and Chemical Marketing Plc. The name was changed after Conpetro purchased the company in 2002. With headquarters in Victoria Island, Lagos State, the corporation is one of Nigeria’s largest oil and gas companies. Conoil filling stations sell gasoline, kerosene, diesel, aviation fuel, and low-pour fuel, among other things. NNPC FILLING STATION The lone government-owned service station on this list is the popular NNPC filling station. The Nigerian National Petroleum Commission (NNPC), which further administers the filling stations, is owned by the federal government. They have a higher obligation as more than merely a federal business to provide the best services to Nigerians. Even though it first began selling retail in 2000, NNPC has been around for a long time. Every state in Nigeria has a NNPC fueling station. There are 500 NNPC filling stations across the country. ADROVA FILLING STATION The Adrova fuel station was once home to Femi Otedola’s fabled Forte Oil, owned by millionaire Femi Otedola. Among other things, they sell PMS, diesel, aviation fuel, kerosene, and other lubricants. In Nigeria, there are over 450 Adrova filling stations located throughout the country. Filling stations operated by Adrova can be located in every state, and the corporation also has a significant presence in Ghana. PETROCAM FILLING STATION Petrocam filling stations are indeed very prevalent in Lagos. They can, however, be found in a few additional Nigerian states. Petrocam was established in 2004 and now has operations in Nigeria and other African countries. Petrocam filling stations sell gasoline, gasoline oil, kerosene, naphtha, lubricants, and greases. There are additional connections with energy firms in Europe and the Middle East. ZENON FILLING STATION Zenon, headquartered in Zenon, California, is a worldwide corporation. In Nigeria, the company’s regional headquarters are in Lagos, as are the majority of the company’s filling stations. The company was founded by Femi Otedola, who was formerly the chairman of Forte Oil. It is one of Nigeria’s leading filling stations, having been created in 2003. Zenon is a large firm that sells a variety of oil industry-related items. MRS FILLING STATION The MRS filling station is owned by MRS Holdings. It used to be known as Texaco, and before that, it was known as Chevron. The company, which was founded in 1969, is led by Patrice Albert and Marco Storari, among others. MRS has stores in all of Nigeria’s major cities. A number of high-profile enterprises receive fuel from the filling station. They also sell aircraft fuel and a wide range of lubricants. HEYDEN OIL FILLING STATION Heyden Petroleum Limited is also among the popular petrol filling stations in Nigeria that was incorporated as an independent Oil Trading Company in Nigeria and in the United Kingdom on December 30, 2001. They are involved actively in the downstream sector and Heyden filling stations can mostly be found in Lagos states and other southwestern parts of the country. CONCLUSION The following are the top 10 best filling stations in Nigeria. These are the recommended places to always make your vehicle refill. We hope that by knowing this information, you will be able to determine which fuel stations in the country provide the finest services.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00014",
+       "title": "BONGAS Global Synergy Limited | Energy Solutions Nigeria",
+       "url": "https://bongasynergy.com",
+       "domain": "bongasynergy.com",
+@@ -173,13 +207,13 @@
+       "search_query": "Nigeria petrol station network operator multiple filling stations company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+... diff truncated ...
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T13:01:16+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 11,187 bytes
+- **SHA-256:** `700a5300b379d546a3af177b0060d85b3ead8df601d3b8aa6c647006b5033303`
+- **Previous path:** `account-discovery/discovery_queries.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
+ {
+-  "generated_at": "2026-11-27T09:47:09.137014+00:00",
++  "generated_at": "2026-11-27T12:01:16.323722+00:00",
+   "approved_segments": {
+     "FMCG Distributors": {
+       "priority": "Primary",
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T13:03:09+01:00
+- **Path:** `account-discovery/evidence_register.json`
+- **Size:** 8,883 bytes
+- **SHA-256:** `88e5ac2fcbb0ca1823ee7b462e822beabf96452632c91ea9dc0d2a5784beebe8`
+- **Previous path:** `account-discovery/evidence_register.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,2134 +1,237 @@
+ {
+-  "generated_at": "2026-11-27T09:55:38.650138+00:00",
+-  "model": "gemini-3.1-flash-lite",
+-  "approved_segments": [
+-    "FMCG Distributors",
+-    "Petrol Station Networks",
+-    "Retail Chains / Supermarkets",
+-    "QSR Groups",
+-    "Pharmacy Chains",
+-    "Logistics / Haulage",
+-    "Specialised Healthcare / Diagnostic Networks"
+-  ],
+-  "automated_signal_priorities": [
+-    "FINANCE_RECRUITMENT",
+-    "MULTI_BRANCH_EXPANSION"
+-  ],
+-  "search_failures": [],
+-  "sources": [
+-    {
+-      "id": "D00001",
+-      "title": "FMCG Distributions Ltd – –",
+-      "url": "https://fmcgdistribution.org",
+-      "domain": "fmcgdistribution.org",
+-      "snippet": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. u000bIf you are looking for a provider of efficient and wide- reaching distribution for your brand (s) in Nigeria, then you have come to the right place!",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++  "generated_at": "2026-11-27T12:03:09.701579+00:00",
++  "sources": [],
++  "search_failures": [
++    {
++      "query": "Nigeria FMCG distributor company depots warehouses distribution network",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:14.096757+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. If you are looking for a provider of efficient and wide- reaching distribution for your brand(s) in Nigeria, then you have come to the right place!",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00002",
+-      "title": "FMCG Distribution – Fortune Network Services",
+-      "url": "https://fortunenetworkservices.com/fmcg",
+-      "domain": "fortunenetworkservices.com",
+-      "snippet": "With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "error": "No results found.",
++      "retrieved_at": "2026-11-27T12:01:32.403180+00:00"
++    },
++    {
++      "query": "Nigeria food beverage consumer goods distributor regional depots company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:14.096905+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Close (Authorized Distributor in Africa) At Fortune Network Services, we are proud to be recognized as a key distributor in Nigeria’s FMCG (Fast-Moving Consumer Goods) sector, delivering value and reliability across the supply chain. With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria. - Packaged Foods - Snacks - Non-Alcoholic Beverages - Alcoholic Beverages - Chocolates - Biscuits And many more everyday essentials Our diverse FMCG portfolio is backed by a strong logistics and distribution infrastructure, we ensure efficient warehousing, timely delivery, and market reach in both urban and rural regions. Our commitment to quality, speed, and customer satisfaction has positioned us as a top-tier distributor in Nigeria’s FMCG landscape. Whether you're a brand looking to penetrate the Nigerian market or a business in need of reliable product supply, Fortune Network Services is your trusted distribution partner. Contact Us info@fortunenetworkservices.com +(234) 017006350 No 4 Okunola Martins Close, Off Okotie Ebo street, Awolowo Road Ikoyi Lagos, Nigeria. Copyright 2022 by Fortune Group",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00003",
+-      "title": "Welcome to All Brands & Commodities Distribution Limited ...",
+-      "url": "http://abcd.com.ng",
+-      "domain": "abcd.com.ng",
+-      "snippet": "1 day ago · We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "error": "No results found.",
++      "retrieved_at": "2026-11-27T12:01:36.044767+00:00"
++    },
++    {
++      "query": "Nigeria FMCG wholesale distributor company official website",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:14.096971+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "- Retail Distribution Experts We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives. - Trade Professionals With our clear understanding of the trade structure, we offer our clients exciting distribution experience in a fragmented Trade such as Nigeria. - Fit-For-Channel Infrastructure We deploy Fit for Channel Direct-to-Retail infrastructures to ensure that channel and territory potentials are harnessed.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00004",
+-      "title": "Nigerian FMCG Distribution Company — P&E Distribution",
+-      "url": "https://pedistributions.com",
+-      "domain": "pedistributions.com",
+-      "snippet": "P&E Distribution is a Nigerian FMCG distributor headquartered in Ibadan, currently delivering to supermarkets and retail stores in Oyo, Ogun, Osun, Ondo and Lagos, and building towards a national network.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:14.097021+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Coverage is listed by state. Delivery to a specific town or address is confirmed by our sales team. Future expansion We plan to grow beyond our current states over time. Additional states will only be listed here once deliveries are confirmed. ABOUT P&E DISTRIBUTION Who We Are and Who We Serve P&E Distribution is a growing Nigerian FMCG distribution company headquartered in Ibadan, Oyo State. We are a distributor of Pamphills Yogurt and currently deliver directly to supermarkets and retail stores across Oyo, Ogun, Osun, Ondo and Lagos states. We supply businesses only and do not sell directly to consumers. Our long-term ambition is to become a leading FMCG distribution company across Nigeria. Currently serving five states, we will extend our distribution network state by state as capacity grows. Whether you’re a brand owner, retailer, or business partner, P&E Distribution is your reliable partner for market expansion — today in Oyo, Ogun, Osun, Ondo and Lagos, and growing across Nigeria. Stronger Partnerships Wider Market Reach Sustainable Growth",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00005",
+-      "title": "Euro Mega Atlantic Nigeria Ltd | Premier FMCG Distribution",
+-      "url": "https://euro-mega.net",
+-      "domain": "euro-mega.net",
+-      "snippet": "Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:14.097067+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Nigeria's Premier Distribution Network Powering the Nation's Supply Chain Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria. Our Portfolio Featured Brands & Categories Household So Klin Premium Detergents & Household Cleaners Good Mama Clean Home, Happy Family Food Supreme Noodles Every Bite, Supremely Right Beverages Top Café Premium Coffee & Beverages 2014 Incorporated 4+ Major Brands Who We Are Modern Nigeria. Euro Mega Atlantic Nigeria Limited (EMANL) is a Sales and Distribution company for Non-Food and Food products. Incorporated in 2014 for the sales and distribution of fast-moving consumer goods, with its corporate headquarters in Lagos, Nigeria. Proud distributor of So Klin, Good Mama Detergent and also distributes Supreme Noodles and Top Café. - Extensive Depot & Warehouse Infrastructure - Nationwide Reach in Lagos, Abuja, Ibadan & Beyond - Comprehensive Sales Force Management Our Expertise Operational Excellence We provide end-to-end logistics solutions tailored for high-volume FMCG distribution. Strategic distribution networks ensuring timely delivery from factory to shelf across all major regions. Secure, climate-controlled storage facilities optimized for inventory turnover and preservation. Data-driven merchandising strategies and sales force management to maximize market penetration. We operate across key economic corridors to ensure speed and reliability. Get In Touch Ready to partner with Euro Mega Atlantic? Reach out to our sales team for a quote or distributor registration. 1, Henry Carr Street, Oba Akran, Ikeja, Lagos, Nigeria. Our Head Office Operational Status Active & Operational",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00006",
+-      "title": "LS Foods Limited | FMCG Food Distributor In Nigeria",
+-      "url": "https://lsfoodslimited.com",
+-      "domain": "lsfoodslimited.com",
+-      "snippet": "Authorised FMCG Food Distributor In Nigeria. With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:18.631047+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved. LS Foods Limited is a leading food distribution company built on the foundation of trust, efficiency, and an unwavering commitment to quality. We connect top food manufacturing brands with wholesalers, retailers, supermarkets, and end consumers across Nigeria — ensuring that the right products reach the right people at the right time. Founded on the belief that every Nigerian household deserves access to quality, affordable food products, we have grown into a formidable force in the FMCG distribution sector. Our operations span multiple states, our partnerships span the best brands in the industry, and our promise is simple: consistent supply, fair pricing, and exceptional service — every time. To provide reliable, efficient, and cost-effective food distribution services, ensuring that quality FMCG products are consistently accessible to businesses and households across Nigeria. To be the most trusted and expansive FMCG distribution partner in Nigeria, bridging the gap between world-class manufacturers and the everyday consumer. Authentic, quality-assured products directly from the source. Integrated operations ensuring zero supply chain gaps. Full transparency and integrity in every transaction. Dedicated professionals serving your business with speed and accuracy. Four core service pillars that drive our operations and deliver value to our partners. 01 Bulk supply to traders, markets, and distributors with unmatched reliability. 02 Stocking supermarkets, shops, and kiosks with reliable, consistent inventory. 03 Large-volume order fulfilment and logistics for industrial and institutional clients. 04 Dedicated account support, after-sales follow-up, and trade relationship management. We partner with a diverse range of customers across the supply chain to ensure quality products reach every table. Supplying bulk quantities to distributors and major market hubs with unmatched reliability. Stocking neighborhood shops and kiosks with fast-moving, high-demand inventory. Delivering premium packaged goods to modern trade outlets and grocery marts. Ensuring families get fresh, nutritious, and affordable food staples every day. The Right Products. The Right Price. The Right Time — Every Time. Essential everyday food supplies sourced from trusted manufacturers and mills. Includes: - Flour & grains - Sugar & salt - Tomato products - Condiments High-quality cooking oils and kitchen essentials for households, retailers, and businesses. - Vegetable oil - Palm oil - Specialty cooking oils - Cooking ingredients Reliable packaged consumer goods for modern retail and everyday consumption. - Dairy products - Beverages - Packaged foods - Canned foods We collaborate with the world's leading FMCG brands to bring quality products to your shelves.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00007",
+-      "title": "List of Food Distribution Companies in Nigeria Ensuring Food ...",
+-      "url": "https://finelib.com/business/food/food-distribution",
+-      "domain": "finelib.com",
+-      "snippet": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:18.631144+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers. List your food distribution business to reach food producers and retailers seeking distribution services across Nigeria. | Food Distribution Ajao Food Services is a major distributor to many food production companies for retailers and consumers. KM2 CocaCola Road, Off Oju Ore Roundabout Station, Sango Ota, Ogun State Nigeria 0903 693 7618 Ammouri Foods specialises in the baking and distribution of snacks, breads and pastries and is lcated in Ogun State Nigeria. Fareast Mercantile Co. Limited is the makers and distributors of Similac, geisha, isomil, ovaltine and Heinz food products. 80B, Lafiaji Dolphin Estate, Dolphin Estate Eti Osa, Lagos Nigeria 0909 5325 236, 0909 5325 229 jollof.com, provides cup cakes, catering services & events management. Next International Nigeria Limited is a distributor of fast moving consumer goods in Nigeria with products in drinks and liquors, babies & kiddies products, frozen food, cosmetics, beverages and more. Opeyemi Foods is a major distributor to many food production companies for retailers and consumers. 22 Makera Road Kakuri, Kaduna South, Kaduna State Nigeria 0819 175 8306, 0819 175 8306, 0809 906 0670 Rafofoods Limited offers food manufacturing and distribution services on pando yam, wheat flour and rice in Nigeria. The Essential Organic Food Company is into the distribution of organic food products walnut, coca, cashew, vanilla almond milk and much more. Wigmore Wholesale offers distribution services in grocery, fruits & vegetables, toiletries and lots more. | |",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00008",
+-      "title": "Top 20 FMCG Companies in Nigeria in 2026 - Duplo",
+-      "url": "https://tryduplo.com/blog/top-20-fmcg-companies-in-nigeria",
+-      "domain": "tryduplo.com",
+-      "snippet": "Sep 16, 2026 · Nigeria's listed consumer goods sector crossed NGN 3.5 trillion in H1 2026. Here are the top 20 FMCG companies and how distributors can manage payments at scale.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:18.631207+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "The FMCG sector is a vital contributor to Nigeria’s GDP, being the fourth-largest sector in the economy. It creates employment for more than three million people. Nigeria’s consumer goods industry has continued to demonstrate resilience in 2026. The listed consumer goods sector crossed NGN 3.5 trillion in combined revenue in the first half of 2026, with the top 10 companies generating combined profits of NGN 601.74 billion during the period. BUA Foods alone accounted for 49.47% of that combined profit, recording NGN 292.26 billion in profit after tax and a net profit margin of 38.20%, the highest in the sector. The results reflect a sector that is learning to do more with less: reformulating products to incorporate local inputs, investing in operational efficiency, and building financial discipline into the distribution chain. For distributors working with these companies, the pressure on margins makes payment and cash flow management more consequential than ever. The various consumer goods companies in Nigeria have been broadly grouped into three categories: - Household care - Personal care - Food and beverages ‍The Current State of Nigeria’s FMCG Market Strong Profits Despite Flat Revenue Growth Nigeria’s top 10 listed consumer goods companies generated more than NGN 3.5 trillion in combined revenue in H1 2026 and NGN 601.74 billion in combined profit after tax. The growth is coming from cost controls, price increases, and operational efficiency rather than from increased consumer spending volumes. Revenue growth remained largely flat across many companies despite widespread price increases, indicating that volume pressure from weakening purchasing power is offsetting the benefit of higher prices per unit. Rising Credit Sales Exposure One of the most significant trends in Nigeria’s FMCG sector in 2026 is the surge in trade receivables. At Nestlé Nigeria, trade receivables surged almost fivefold to NGN 26.9 billion in Q1 2026 from NGN 5.4 billion in the same period of 2025. At NASCON Allied Industries, receivables represented more than 150% of quarterly revenue. Weakening consumer spending power is forcing FMCG companies to extend more credit to their distribution networks, which increases the pressure on distributors to manage collections and cash flow tightly. Local Sourcing and Cost Adaptation To cut the rising costs of imports, FMCG companies are reformulating products and shifting toward more local inputs. Unilever has pivoted to brands that incorporate more local sourcing. This trend is reducing forex dependency but requires distributors to stay close to product changes and adapt their sales positioning accordingly. Our FMCG Payments Playbook covers this extensively. Top 20 FMCG Companies in Nigeria As Africa’s largest consumer-goods producer, Nigeria has more than 100 listed FMCG companies. Selecting the top names from this list wasn’t easy. Using the criteria below, we narrowed it down to the final twenty. - Revenue - Product Range - Cross-country Penetration - The popularity of product range If you are looking for some of the best in this industry, these are the top 20 FMCG companies in Nigeria: - Dangote Group - Nestlé Nigeria Plc - BUA Foods Plc - Nigerian Breweries Plc - Unilever Nigeria Plc - Guinness Nigeria Plc - Cadbury Nigeria Plc - Flour Mills of Nigeria (FMN) - Honeywell Flour Mills Plc - PZ Cussons Nigeria Plc - NASCON Allied Industries Plc - FrieslandCampina Wamco Nigeria Plc - Dufil Prima Foods (Indomie) - Promasidor Nigeria Limited - Chi Limited - Coca-Cola HBC Nigeria Limited - Seven-Up Bottling Company - International Breweries Plc - Reckitt Benckiser Nigeria - UAC of Nigeria Plc Every month, new companies spring up, and existing ones release new products. Each has its own list of products, but how do you know which ones are the best for your distribution business? What stands them out among consumers? One word: Research! Take time to research each company thoroughly and understand how their products perform in your area. 👉 Read more: How to Start a Successful FMCG Distribution Business in Nigeria, Cost Control and Efficiency in FMCG Operations: 4 Strategies to Consider The Payment Challenge Every FMCG Distributor Knows Distributing for any of the companies above means collecting from dozens of retailers, paying principal suppliers on tight terms, and reconciling transactions that arrive without reference numbers throughout every working day. With trade receivables rising sharply across the sector, the pressure on distributors to collect efficiently and pay reliably has never been higher. Most Nigerian FMCG distributors are managing this across spreadsheets, multiple bank portals, and WhatsApp approval chains. A distributor collecting from 200 active retailers making two to three payments per month is managing 400 to 600 individual payment matching exercises every month. At 15 minutes per unmatched transfer, that is up to 150 hours of finance team time every month on a process that should be automatic. How FMCG Distributors Can Thrive in 2026 1. Embrace Digital Payment Solutions Modern distributors are adopting digital payment platforms that enable seamless transactions with retailers while providing real-time visibility into cash flow and outstanding receivables. With FMCG companies extending more credit across their distribution networks, having accurate real-time receivables data is no longer optional. For distributors operating as registered entities, NRS e-invoicing compliance is also now a mandatory part of doing business digitally. 2. Optimise Working Capital Management With high interest rates and rising credit sales exposure across the sector, efficient working capital management is critical. Focus on reducing Days Sales Outstanding through better credit management, negotiating favourable payment terms with principals, and leveraging technology for faster invoice processing and payment collection. 3. Data-Driven Decision Making Understanding sales patterns, inventory turnover, and retailer performance enables better decisions. Distributors who leverage analytics can optimise stock levels, identify high-performing products, and allocate resources more efficiently in a market where margins are thin and getting thinner. 4. Build Stronger Retailer Relationships Successful distributors are providing credit facilities to trusted retailers, offering merchandising support, and creating loyalty programmes to incentivise consistent purchases. In a marke",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00009",
+-      "title": "Fortunes Enterprises — Consumer Goods Wholesale Distributor ...",
+-      "url": "http://fortunesenterprises.com.ng",
+-      "domain": "fortunesenterprises.com.ng",
+-      "snippet": "Fortunes Enterprises is a consumer goods wholesale distributor in Nigeria. We purchase FMCG products in bulk from manufacturers and sell wholesale to retailers, supermarkets, shops, and open market traders.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:18.631283+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Consumer Goods Wholesale Distributor · Nigeria goods wholesale. Fortunes Enterprises purchases fast-moving consumer goods (FMCG) in bulk from manufacturers and suppliers, then sells them at wholesale prices to retailers, supermarkets, shops, and open market traders across Nigeria. We buy consumer goods in bulk from FMCG manufacturers and authorised suppliers at competitive rates. Goods are received, verified, and stored in our organised multi-branch depots until ordered. We resell those goods at wholesale prices to retailers, traders, and businesses across Nigeria. Orders are delivered to our retail and business customers via our own fleet or collected from depot. Our Business Model Fortunes Enterprises is a consumer goods wholesale distribution company. We do not manufacture products. We purchase finished consumer goods in large quantities from FMCG manufacturers and authorised suppliers, store them in our warehouses, and resell them at wholesale prices to businesses that need them. 01 Fortunes Enterprises purchases consumer goods — including dairy products, beverages, food items, and household products — directly from manufacturers and authorised distributors in large quantities. 02 All purchased goods are received, inspected, and stored in our organised warehouses. We maintain stock across multiple branches to ensure consistent availability for our customers. 03 We sell these goods at wholesale prices to retailers, supermarkets, provision stores, pharmacies, kiosks, and open market traders who stock their shelves and sell directly to end consumers. 04 Orders placed by our retail customers are fulfilled from our warehouse stock and delivered to them via our own fleet or collected in-person from our depots. Who We Sell To Our customers are businesses, not individual consumers. We supply wholesale to: Supermarkets & Retail Stores Provision Stores & Kiosks Open Market Traders Sub-Distributors & Wholesalers Hotels, Restaurants & Canteens Institutional & Bulk Buyers Company Profile Fortunes Enterprises is a registered consumer goods wholesale distribution company based in Nigeria. Our business activity is the bulk purchase of fast-moving consumer goods (FMCG) — including dairy, beverages, food products, and household items — from manufacturers and authorised suppliers, and the subsequent wholesale resale of those goods to retailers, provision stores, supermarkets, and open market traders. We do not sell directly to individual consumers. Our customers are businesses and traders who purchase from us in quantity to supply their own customers. We operate from organised warehouses, maintain multi-branch stock across depots, and run a tracked delivery fleet to fulfil customer orders. [ Depot to Door ] Warehouse Stock received, verified, and logged by branch. Distribution Hub Orders consolidated and routed to the fleet. Retail Shelf Delivered on schedule, ready to sell. Partner Ledger We carry and distribute trusted FMCG names across dairy, beverages, and household categories. 01 Friesland Campina Dairy & Nutrition 02 Nestlé Food & Beverages 03 Promasidor Dairy & Beverages 04 Chi Limited Juice & Dairy 05 Dano Foods Dairy & Nutrition Product Categories These are the categories of FMCG products we purchase from manufacturers and resell wholesale to retailers and traders. Milk, milk powder, and nutrition brands for households and retailers. Juices, water, and soft drinks stocked across every depot. Pantry staples, seasoning cubes, and packaged food essentials. Soaps, detergents, and everyday household care products. Trusted baby food and care essentials for growing families. Biscuits, sweets, and snack brands moved in volume. Operations not a guess. Every branch runs on the same recorded process — so stock counts hold up and nothing moves unaccounted for. POS Point of Sale Every sale recorded the moment it happens, across every branch. GRN Goods Received Notes Incoming stock is checked and logged the moment it lands. TRF Stock Transfers Inventory moves between branches with a clear paper trail. PO Purchase Orders Restocking runs on approvals, not assumptions. VIS Multi-Branch Visibility Stock levels for every branch, visible from one place. RPT Reporting Sales, stock, and margin reports, ready when you need them. Why Fortunes On-schedule drops from depot to door, tracked end to end. Wholesale and retail rates set upfront, no surprises later. What's logged as available is what's actually on the shelf. One point of contact for every account, every order. Dispatch shelves stocked. Reach out for wholesale pricing, bulk orders, or a new distribution account. Warehouse [ Add your warehouse / office address ] Phone [ Add phone number ] Email [ Add email address ] Hours [ Add operating hours ]",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00010",
+-      "title": "25 Top Food Industry Companies in Nigeria · November 2026",
+-      "url": "https://f6s.com/companies/food-industry/nigeria/co",
+-      "domain": "f6s.com",
+-      "snippet": "Nov 1, 2026 · Wangaraufoods is a Nigerian food production, processing, packaging, and distribution company delivering premium Nigerian food products to local consumers, diaspora households, retailers, supermarkets, and B2B buyers worldwide.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:18.631347+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "We think you might be a bot To regain access, please make sure that cookies and JavaScript are enabled before reloading the page. Please email support@f6s.com with the info below if you think this is an error: IP: 102.88.106.128 Request ID: q9i0BuH3ABu4ToS9EkFm55GQlWANyvSeCO5Q7Papf1pMrVrIVg6sSA== © 2026 F6S Network Limited. All rights reserved. F6S is a registered trademark.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00011",
+-      "title": "Wholesale FMCG Distributor in Nigeria | DOPASS Company Ltd",
+-      "url": "https://dopasscompany.com",
+-      "domain": "dopasscompany.com",
+-      "snippet": "DOPASS Company Ltd is a leading FMCG wholesale and distribution company in Nigeria, supplying beverages, noodles, groceries, detergents and household products.",
+-      "search_query": "Nigeria FMCG wholesale distributor company official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T09:47:19.678318+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Your Trusted FMCG Distribution Partner DOPASS COMPANY LIMITED is a multinational company incorporated in Nigeria under the Laws of the Federal Republic of Nigeria with RC number BN2657748 and whose registered office is located at No 77 Lagos Line, Etimedem Park Calabar, Cross River State, Nigeria. Our online store makes it easy to browse products, place orders, and request quotations for bulk purchases. Whether you are buying for your home, shop, or business, DOPASS Company Ltd is your dependable partner for quality products, convenient shopping, and exceptional service Reliable Distribution Services DOPASS COMPANY LIMITED is a key distribution company with a federal government authorized partnership franchise to: GUINNESS NIGERIA PLC- Guinness Malta can, Pineapple Smirnoff Ice, Orijin, more NIGERIA BREWERIES PLC- Heineken, 33 Export, Life, more CHECKERS AFRICA LIMITED- Checkers custard 3-in-1 milk, more ASPIRA- Viva Detergent: Viva 80g, viva 170g, more EXPAND GLOBAL INDUSTRIES LIMITED- Waw 80g, waw 60g, more MULTIPRO CONSUMER PRODUCTS LIMITED- INDOMIE : Super Pack Indomie , Hungry man, more PRIMERA FOODS NIGERIA LIMITED- Top cafe: 3 in 1 Tea, Supreme Noodles, more EUROMEGA ATLANTIC NIGERIA LIMITED- Good Mama Detergent, So Klin Detergent,more DARAJU INDUSTRIES LIMITED- Extreme Charcoal Toothpaste, Mymy Toothpaste, more MAMUDA CARE LIMITED- Mama Joy Detergent: Mama joy 85g, Mama joy 180, Mama joy 800g, More SHALINA HEALTHCARE NIGERIA LIMITED- Shaltoux, Epiderm Cream, more OUR COMPANY COVERAGE AREAS: 1. NIGERIAN 2. CAMEROON 3. GUINEA REPUBLIC 4. CHAD 5. GHANA 6+ Years of experience",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00012",
+-      "title": "Nigeria Petrol Station Companies - Top Players' List",
+-      "url": "https://mordorintelligence.com/industry-reports/nigeria-petrol-station-market/companies",
+-      "domain": "mordorintelligence.com",
+-      "snippet": "List of the top Nigeria Petrol Station companies based on extensive research conducted by Mordor Intelligence analysts and expert advisors that identified these brands to be the leaders and major players in the Nigeria Petrol Station sector.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
++      "error": "No results found.",
++      "retrieved_at": "2026-11-27T12:01:38.584730+00:00"
++    },
++    {
++      "query": "Nigeria petrol station network operator multiple filling stations company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:47:23.965401+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "MI Company Positioning Matrix: Nigeria Petrol Station Market Evaluation Parameters MI Matrix Go to MI Matrix MI Company Positioning Matrix The MI Company Positioning Matrix is a comprehensive framework designed to evaluate and position companies within a specific market segment based on two main dimensions: Market Influence and Organizational Agility. This framework helps stakeholders understand the relative positioning of companies based on their current market impact and their ability to adapt and thrive in a dynamic environment. The Matrix is divided into four quadrants that illustrate different strategic positions: - Market Titans (Upper Right Quadrant): Companies positioned here indicate robust market presence and strong adaptability to future trends. - Established Players (Lower Right Quadrant): These companies have strong current performance and potential for strategic adjustments to enhance flexibility. - Innovative Contenders (Upper Left Quadrant): Positioned with high agility, these companies are innovative and well-prepared for future opportunities, focusing on growth and expansion. - Aspiring Challengers (Lower Left Quadrant): Companies in this quadrant offer specialized products or services, emphasizing targeted strategies and unique market segments. MI Company Positioning Matrix: Nigeria Petrol Station Market Company Profiles | Company Profiles | | | |---|---|---| | Company | Market Influence Summary | Organizational Agility Summary | |---|---|---| | Market Titans | | | | TotalEnergies SE | Establishing comprehensive service offerings and highly consistent quality standards, with innovative energy solutions and sustainability initiatives. | Extensive use of streamlined processes and advanced technology to adapt quickly without sacrificing service quality, ensuring operational excellence. | | National Nigerian Petroleum Corporation | Strong governmental ties and pivotal role in the upstream and downstream markets, leveraging national infrastructure projects. | Efficient coordination among subsidiaries, utilizing robust infrastructure to navigate complex market conditions and maintain steady output. | | Sharon Group Nigeria | Emphasizes localized presence and customer engagement, while enhancing service delivery through regional partnerships and alliances. | Proactive decision-making supported by strong local networks, enabling effective resource allocation and rapid resolution of regional challenges. | | Oando PLC | Broadening product offerings while maintaining competitive pricing strategies to ensure favorable market standing. Strong brand loyalty among diverse consumer bases. | Efficient internal processes and cross-functional teams drive quick adaptation to changing conditions, while maintaining consistent service levels. | | MRS Holdings Ltd | Focused diversification in services with a stable operational base, creating a unique position through customized service options. | Fostering adaptive culture through training and development initiatives, ensuring resourceful response to evolving customer needs and market trends. | | Aspiring Challengers | | | | Almoner Petroleum and Gas Limited | Focusing on niche markets within regional boundaries with limited outreach. Opportunities focus on refining core offerings. | Responding to market demands through small-scale operations and focusing on incremental improvements. Exploring strategic partnerships for growth opportunities. | Get hard to find intelligence on your customers, suppliers, partners and competitors-backed with on-the-gorund-data. - In-depth company profiles - Segment level market shares - Strategy assessment and SWOT analysis - Product portfolio and pricing details - Identification and shortlisting of potential partners - Need analysis and unmet needs - Purchase and usage behavior - Partner/customer feedback and satisfaction Market Overview The Nigerian petrol station market continues to show strong dynamics even amidst evolving regulatory frameworks and shifting consumer behaviors. Key players such as TotalEnergies SE and the Nigerian National Petroleum Corporation (NNPC) are pivotal, leveraging their established infrastructure and extensive distribution networks to maintain significant market share. These companies benefit from economies of scale, which help in optimizing their revenue streams despite volatile petrol pricing in Nigeria. This scenario presents an attractive target for independent petroleum marketers seeking to carve out niche segments within the larger framework of the petrol station industry. With a diverse fuel distribution strategy, these marketers are focusing on localized products and services tailored to specific regions, thereby enhancing market competitiveness. Strategic Growth through Localized Expansion Companies like Sharon Group Nigeria and Oando Plc are pursuing strategic growth through targeted, localized expansion. The focus is on increasing petrol station growth in Nigeria by leveraging regional insights and consumer trends, thereby fueling their competitive edge in metropolitan and rural markets. This approach is particularly essential in addressing the varying fuel demands and preferences, notably across different tiers of Nigerian society and urban versus rural settings. By capitalizing on local competitive dynamics and streamlined distribution channels, these companies are achieving efficiencies that enhance their market value proposition. Regulatory Influence and Import Dynamics The downstream oil sector in Nigeria is experiencing significant shifts due to changing regulatory landscapes, impacting both domestic operations and international trade interactions. With fuel import regulations undergoing constant evaluation, businesses need to strategically align their operations to meet compliance standards while ensuring supply integrity. NNPC's role in regulating fuel supply chains in Nigeria is critical, influencing petrol station competition and impacting the strategic decisions of players like MRS Holdings Ltd and Almoner Petroleum and Gas Limited. Fuel Subsidies and Pricing Mechanisms The impact of fuel subsidies remains a perennial theme within the Nigeria petroleum sector analysis, with profound impacts on petrol pricing mechanisms and consumer behavior. Despite the challenges associated with subsidy adjustments, fuel pricing strategies are crucial for maintaining market equilibrium and driving industry sales. Considerations around these subsidies not only affect",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00013",
+-      "title": "Top 10 Trusted Filling Stations in Nigeria (2026) - Nigerian ...",
+-      "url": "https://nigerianqueries.com/filling-stations-in-nigeria",
+-      "domain": "nigerianqueries.com",
+-      "snippet": "Oct 6, 2026 · According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
++      "error": "No results found.",
++      "retrieved_at": "2026-11-27T12:01:41.345164+00:00"
++    },
++    {
++      "query": "Nigeria fuel retail company station locations official website",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:47:23.965531+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Top 10 Trusted Filling Stations in Nigeria (2026) According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly. With many popular petrol stations located on every major route in Nigeria, it can be daunting to know which of these filling stations in the country sell fuel at the original market price. These service stations can also be found in public places, particularly in urban areas. Because of its profitability, the oil and gas industry attracts many entrepreneurs. Based on where they are located in the country, several filling stations produce between ₦1 to ₦3 million per day. According to our analysis, starting a retail petrol station business in Nigeria today would cost around ₦70 million. Determining the right pumping station to refill your vehicle in Nigeria can be tough due to the large number of them. With fuel pump price sold at over ₦600 per litre, this information will assist you in determining which of Nigeria’s richest filling stations provide the best fuelling operations with this list of the country’s top fuel stations that are considered the best in the downstream sector. TOP 10 TRUSTED FILLING STATIONS IN NIGERIA (2026) The following are this year’s top rated renowned petrol filling stations in Nigeria’s downstream sector, in no particular order: OANDO FILLING STATION (NNPC) NNPC formerly (Oando) is a well-known Nigerian and one of Africa’s largest fuel stations. At least one Oando fueling station can be found in every Nigerian state. Oando has long been regarded as one of Nigeria’s greatest gas stations. Since its inception, Oando filling station has grown in popularity, with locations in all of the country’s major cities. Oando was previously known as ESSO, and it was founded in 1956. Oando’s significant stockholders include Adewale Tinubu and Omamofe Boyo. As a result, it is an independent oil and gas company. TOTAL FILLING STATION Total is without a doubt one of Nigeria’s wealthiest filling stations, with facilities in all 36 states. Total filling stations have been in operation in Nigeria for more than fifty years, with 600 stations presently in service across the country. The very first Total fueling station opened in Yaba, Lagos state, in 1956. Total aims to give high-quality products and excellent customer service. As a result, they are rendered MOBIL FILLING STATION Mobil is Nigeria’s third richest filling station, featuring a decent fuel meter. This is a well-known gas station and petrol station that may be found all throughout the country. ExxonMobil is a multinational firm that owns Mobil. In Nigeria’s South South states, such as Cross Rivers, Akwa Ibom, and Rivers, Mobil filling stations are more widespread. Other states where the stations can be found include Lagos, Imo, Delta, and others. CONOIL FILLING STATION Conoil has been operating independently in Nigeria for far more than 26 years. It was previously known as National Oil and Chemical Marketing Plc. The name was changed after Conpetro purchased the company in 2002. With headquarters in Victoria Island, Lagos State, the corporation is one of Nigeria’s largest oil and gas companies. Conoil filling stations sell gasoline, kerosene, diesel, aviation fuel, and low-pour fuel, among other things. NNPC FILLING STATION The lone government-owned service station on this list is the popular NNPC filling station. The Nigerian National Petroleum Commission (NNPC), which further administers the filling stations, is owned by the federal government. They have a higher obligation as more than merely a federal business to provide the best services to Nigerians. Even though it first began selling retail in 2000, NNPC has been around for a long time. Every state in Nigeria has a NNPC fueling station. There are 500 NNPC filling stations across the country. ADROVA FILLING STATION The Adrova fuel station was once home to Femi Otedola’s fabled Forte Oil, owned by millionaire Femi Otedola. Among other things, they sell PMS, diesel, aviation fuel, kerosene, and other lubricants. In Nigeria, there are over 450 Adrova filling stations located throughout the country. Filling stations operated by Adrova can be located in every state, and the corporation also has a significant presence in Ghana. PETROCAM FILLING STATION Petrocam filling stations are indeed very prevalent in Lagos. They can, however, be found in a few additional Nigerian states. Petrocam was established in 2004 and now has operations in Nigeria and other African countries. Petrocam filling stations sell gasoline, gasoline oil, kerosene, naphtha, lubricants, and greases. There are additional connections with energy firms in Europe and the Middle East. ZENON FILLING STATION Zenon, headquartered in Zenon, California, is a worldwide corporation. In Nigeria, the company’s regional headquarters are in Lagos, as are the majority of the company’s filling stations. The company was founded by Femi Otedola, who was formerly the chairman of Forte Oil. It is one of Nigeria’s leading filling stations, having been created in 2003. Zenon is a large firm that sells a variety of oil industry-related items. MRS FILLING STATION The MRS filling station is owned by MRS Holdings. It used to be known as Texaco, and before that, it was known as Chevron. The company, which was founded in 1969, is led by Patrice Albert and Marco Storari, among others. MRS has stores in all of Nigeria’s major cities. A number of high-profile enterprises receive fuel from the filling station. They also sell aircraft fuel and a wide range of lubricants. HEYDEN OIL FILLING STATION Heyden Petroleum Limited is also among the popular petrol filling stations in Nigeria that was incorporated as an independent Oil Trading Company in Nigeria and in the United Kingdom on December 30, 2001. They are involved actively in the downstream sector and Heyden filling stations can mostly be found in Lagos states and other southwestern parts of the country. CONCLUSION The following are the top 10 best filling stations in Nigeria. These are the recommended places to always make your vehicle refill. We hope that by knowing this information, you will be able to determine which fuel stations in the country provide the finest services.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00014",
+-      "title": "BONGAS Global Synergy Limited | Energy Solutions Nigeria",
+-      "url": "https://bongasynergy.com",
+-      "domain": "bongasynergy.com",
+-      "snippet": "BONGAS Global Synergy Limited is Nigeria's premier indigenous energy company delivering comprehensive oil and gas solutions across the downstream value chain. NMDPRA-certified operations, nationwide coverage across all 6 geopolitical zones, and commitment to excellence since 2015. Specializing in fuel distribution, haulage & logistics, supply & trading, and retail station operations.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
++      "error": "No results found.",
++      "retrieved_at": "2026-11-27T12:01:44.743019+00:00"
++    },
++    {
++      "query": "Nigeria independent petrol station group 3 stations operator",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:47:23.965605+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "BONGAS Global Synergy Limited is Nigeria's premier indigenous energy company delivering comprehensive oil and gas solutions across the downstream value chain. NMDPRA-certified operations, nationwide coverage across all 6 geopolitical zones, and commitment to excellence since 2015. Specializing in fuel distribution, haulage & logistics, supply & trading, and retail station operations.",
+-      "extraction_error": "Download succeeded, but Trafilatura could not extract meaningful text."
+-    },
+-    {
+-      "id": "D00015",
+-      "title": "Top 10 Best Filling Stations in Nigeria (2026) - Nigerian Queries",
+-      "url": "https://nigerianqueries.com/best-filling-stations-in-nigeria",
+-      "domain": "nigerianqueries.com",
+-      "snippet": "Aug 24, 2026 · The company’s regional head office in Nigeria are in Lagos, and the most of the company’s filling stations are there as well. Femi Otedola, who was previously the chairman of Forte Oil, started the corporation.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:47:23.965663+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Top 10 Best Filling Stations in Nigeria (2026) With the fuel subsidy removed, popular filling stations are found on each and every major highway in Nigeria. According to available data, there are over 7,500 registered filling stations in Nigeria located in various states of the federation with the number set to increase as new gas and petrol stations scamper for license to operate. These service stations can as well be located in streets, especially in urban areas. Many business individuals, go into the oil and gas industry because of its profitability. Many filling stations make close to ₦1 to ₦3 million per day, depending on the area in which they are located in the country. From our research, it would cost about ₦70 million to start a retail fuel station business in Nigeria today, including licensing and equipment purchase. This kind of business is normally meant for the wealthy. Because Nigeria has so many pumping stations, finding the perfect one to refuel your vehicle may be difficult under this new fuel subsidy removal regime. With this list of Nigeria’s top fuel stations that are regarded as the best, this info will assist you in determining which richest filling stations in the country provide the optimum operations. 10 BEST FILLING STATIONS IN NIGERIA In no particular order, the following are Nigeria’s highly rated popular petrol filling stations this 2026: OANDO FILLING STATION (now NNPC) Oando has been one of Nigeria’s best petrol stations before it was acquired by NNPC retail. The filling station has gained popularity since it establishment and their stations are found in all the major cities in the country. ESSO was the previous name for Oando, which was created in 1956. Adewale Tinubu and Omamofe Boyo are two of Oando’s major shareholders. As a result, it is a self-contained oil and gas corporation. Oando (Ocean and Oil Limited) is a well-known Nigerian fuel station and one of Africa’s biggest. Day after day, the firm produces over 43,000 barrels of oil. Every state in Nigeria has at least 50 Oando filling station. TOTAL FILLING STATION Total is unquestionably one of the richest filling stations in Nigeria, with locations in all 36 states. Total filling stations have already been in operation in Nigeria for over fifty years and currently operate 600 stations around the country. In 1956, the very first Total filling station was opened in Yaba, Lagos state. Total strives to provide high-quality products and high customer satisfaction. This renders them one of Nigeria’s greatest filling stations. In addition to the United States, Total has operations in more than 130 countries. MOBIL FILLING STATION Mobil filling station is ranked as the third best richest filling stations in Nigeria with good fuel meter. This is a well-known petrol and gas station that sticks out across the country. Mobil is a division of ExxonMobil, a multinational corporation. They are active in Africa, Asia Pacific, Central America, the Caribbean, Europe, North America, and South America. Mobil filling stations are more common in Nigeria’s South South states, such as Cross Rivers, Akwa Ibom, and Rivers. Mobil filling stations can also be found in other states such as Lagos, Imo, Delta, and others. CONOIL FILLING STATION For much more than 26 years, Conoil has operated autonomously in Nigeria. National Oil and Chemical Marketing Plc was its previous name. As Conpetro bought the company in 2002, the name was altered. The corporation is one of Nigeria’s biggest oil and gas companies, with headquarters in Victoria Island, Lagos State. Conoil filling stations sells gasoline and kerosene, as well as diesel, aviation fuel, and low-pour fuel. Multiple accomplishments have been reached by the company since it began operations in Nigeria. NNPC FILLING STATION The popular NNPC filling station is the only government owned service station in this list. The federal government owns the Nigerian National Petroleum Commission (NNPC), which also operates the filling stations. As more than just a federal corporation, they have a greater responsibility to give the greatest services to Nigerian residents. NNPC has been here for a lengthy moment, although it only started selling retail in 2000. In Abuja and Lagos, the first NNPC fueling stations were established. In Nigeria, there is a NNPC filling station in every state. In total, 500 NNPC filling stations may be found throughout the country. NNPC sells a variety of products, including gasoline, diesel, kerosene, cooking gas, and fuel oil. ADROVA FILLING STATION The Adrova service station was originally home to billionaire Femi Otedola’s famed Forte Oil. As a result, the offices of the company are in Lagos. They sell PMS, diesel, aviation fuel, kerosene, and various lubricants, among other things. In Nigeria, there are approximately 450 Adrova filling stations spread across the country. Adrova filling stations can be found in every state, and the company also has a major presence in Ghana. Their main fuel reservoirs are in Lagos’ Apapa and Rivers State’s Onne. PETROCAM FILLING STATION In Lagos, Petrocam filling stations are very common. However, they can also be found in certain other Nigerian states. Petrocam was founded in 2004 and currently operates in Nigeria as well as other African countries. Gasoline, Gasoil, Kerosene, Naphtha, Lubricants, and Greases can all be purchased at a Petrocam filling station. Affiliations with oil companies in Europe and the Middle East are also in place. MRS FILLING STATION MRS Holdings owns the MRS filling station. It was previously known as Texaco, and prior to that, it was recognized as Chevron. Patrice Albert and Marco Storari, among others, are in charge of the company, which was created in 1969. MRS has retail locations in Nigeria’s main cities. The filling station also provides fuel to a number of high-profile businesses. They likewise offer aviation fuel and a variety of lubricants. RAINOIL LIMITED FILLING STATION In Nigeria’s oil and gas business, Rainoil is a well-known company. The company has been in existence since the early 90s, and commenced business as a petroleum products marketing company in March 1997. Rainoil Limited is a well integrated downstream company and a leading player in the Nigerian oil and gas industry. The Rainoil Group is made up of business operations that cuts across the downstream value chain. This ranges from retail sales, bulk storage, logistics and shipping petroleum product storage, distribut",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00016",
+-      "title": "Nigeria Petrol Station Market - Size, Share & Industry Analysis",
+-      "url": "https://mordorintelligence.com/industry-reports/nigeria-petrol-station-market",
+-      "domain": "mordorintelligence.com",
+-      "snippet": "Aug 4, 2026 · Operators that secure long-term supply contracts with domestic refiners, embed retail technology, and prioritize underserved highway and northern corridors are positioned to outperform within the Nigeria petrol station market.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:47:23.965716+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Nigeria Petrol Station Market Analysis by Mordor Intelligence The Nigeria Petrol Station Market size is expected to increase from USD 20.88 billion in 2025 to USD 21.87 billion in 2026 and reach USD 28.17 billion by 2031, growing at a CAGR of 5.19% over 2026-2031. Deregulated pump prices, the September 2024 start-up of the 650,000 bpd Dangote Refinery, and expanding multi-fuel infrastructure underpin the growth trajectory of the Nigeria petrol station market.[1] Capital is flowing toward compressed natural gas (CNG) and liquefied petroleum gas (LPG) dispensing, digital payments, and food-service co-location as operators defend margins in the post-subsidy era. FX-driven cost volatility, urban e-mobility adoption, and policy uncertainty around fuel tariffs temper momentum yet have accelerated portfolio diversification. Operators that secure long-term supply contracts with domestic refiners, embed retail technology, and prioritize underserved highway and northern corridors are positioned to outperform within the Nigeria petrol station market. Key Report Takeaways - By fuel type, gasoline led with 65.1% of the Nigeria petrol station market share in 2025; LPG/CNG installations are forecast to expand at a 23.8% CAGR through 2031. - By service offering, fuel-only formats accounted for 50.5% of the Nigeria petrol station market size in 2025, while multi-energy hubs are advancing at a 26.2% CAGR to 2031. - By station format, traditional full-service outlets held 63.3% of the Nigeria petrol station market share in 2025; highway service plazas are projected to grow at a 7.5% CAGR between 2026 and 2031. - By end-user, retail consumers represented 59.7% of the Nigeria petrol station market size in 2025, and transport-logistics fleets are expanding at a 6.9% CAGR over the forecast period. Note: Market size and forecast figures in this report are generated using Mordor Intelligence’s proprietary estimation framework, updated with the latest available data and insights as of 2026. Nigeria Petrol Station Market Trends and Insights Drivers Impact Analysis* | Drivers Impact Analysis of Nigeria Petrol Station Market | | | | |---|---|---|---| | Driver | (~) % Impact on CAGR Forecast | Geographic Relevance | Impact Timeline | |---|---|---|---| | Rising vehicle ownership & middle-class growth | +1.2% | Lagos, Abuja, Port Harcourt | Medium term (2-4 years) | | Fuel-price deregulation attracting private capital | +1.5% | National | Short term (≤ 2 years) | | Expansion of road infrastructure | +0.8% | Lagos-Ibadan, Abuja-Kaduna, Niger Delta | Long term (≥ 4 years) | | Co-location with QSR & fintech services boosts non-fuel revenue | +0.6% | Lagos, Abuja, Kano, Port Harcourt | Medium term (2-4 years) | | National Gas Expansion Programme driving LPG/CNG pumps | +1.8% | Lagos, Abuja, nationwide depots | Short term (≤ 2 years) | | Modular refineries ensuring localized supply | +0.5% | Imo, Edo, Rivers | Long term (≥ 4 years) | | Source: Mordor Intelligence | | | | Rising Vehicle Ownership & Middle-Class Growth Nigeria’s registered vehicle fleet exceeded 11.6 million units in 2024, yet per-capita ownership sits below 60 vehicles per 1,000 people, indicating headroom for expansion as consumer credit and disposable income rise. Household final-consumption expenditure grew 3.8% year-on-year in Q3 2024, supporting personal-mobility spending even with inflation near 30%.[2] Lagos captures roughly 25% of national vehicle registrations, but tier-2 cities such as Ibadan, Benin City, and Kaduna offer higher growth potential due to lower station density and improving road networks. Operators focusing on land-banking in these secondary metros within the Nigeria petrol station market can secure favorable urban-planning approvals before land values adjust upward. As financing models mature, motorization in northern states is expected to converge with southern levels, broadening the addressable base for the Nigeria petrol station market. Fuel-Price Deregulation Attracting Private Capital The May 2023 subsidy removal eliminated an NGN 4 trillion annual fiscal burden and allowed pump prices to float with Brent and naira exchange rates, enabling transparent margins for the first time in decades. Pension funds and private equity subsequently financed roll-outs and acquisitions, exemplified by NNPC Retail’s December 2024 purchase of 380 Oando outlets that lifted its network above 1,000 stations. Dangote Refinery’s December 2025 move into direct retail at NGN 739 per liter undercut import parity by roughly 8%, forcing legacy importers to cede share. The October 2025 introduction of a 15% refined-product tariff highlighted regulatory volatility, yet operators are hedging risk through long-term offtake agreements with domestic refiners. Rapid capital deployment positions integrated players to capture volume and non-fuel spend within the Nigeria petrol station market. Expansion of Road Infrastructure Completion of the 127 km Lagos-Ibadan Expressway and Abuja-Kaduna upgrades reduced travel times by up to 40% and created demand for highway plazas offering fuel, food, parking, and EV charging. Service plazas can command margins 30% higher than standalone pumps by monetizing captive traffic and diversified revenue streams. The Second Niger Bridge has likewise spurred station development in Anambra and Delta, capitalizing on freight traffic doubling between Lagos and the east. Build-operate-transfer concessions approved by the Infrastructure Concession Regulatory Commission allow 25-year tenures, improving bankability for green-field highway assets. Operators that align site selection with toll-plaza locations and weigh-station nodes gain throughput advantages that reinforce the Nigeria petrol station market footprint. Co-Location with QSR & Fintech Services Boosts Non-Fuel Revenue TotalEnergies Marketing Nigeria’s integration of Café Bonjour, KFC, and Chicken Republic across 577 stations lifted food-service income to as much as 20% of site revenue in 2025. Digital payments, led by Flutterwave and Paystack, captured 43% of transactions, reducing cash-handling losses and enabling loyalty analytics. Non-fuel services carry gross margins of 20-25%, compared with 8-12% for fuel, cushioning stations against wholesale-price swings. Urban sites with daily throughput above 500 vehicles justify the capital intensity of kitchens and fintech kiosks, while rural outlets remain fuel-centric. The Nigeria petrol station industry increasingly treats f",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00017",
+-      "title": "Station Locator – NIPCO PLC",
+-      "url": "http://nipcoplc.com/station-locator.html",
+-      "domain": "nipcoplc.com",
+-      "snippet": "Find NIPCO fuel stations and LPG outlets near you across Nigeria. Search by state or product type.",
+-      "search_query": "Nigeria fuel retail company station locations official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:47:26.915605+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "430+ Retail Stations 27 States Covered 24/7 Operations 3 Product Types Station Finder Locate a NIPCO Outlet Near You Find your nearest NIPCO fuel station or LPG outlet. Filter by state or product type and get directions in one click. Fuel Station LPG Outlet Fuel + LPG Join our growing retail network. Get in touch with our dealership team to learn about franchise and dealership opportunities across Nigeria.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00018",
+-      "title": "Station Finder - TotalEnergies Marketing Nigeria",
+-      "url": "https://services.totalenergies.ng/find-us",
+-      "domain": "services.totalenergies.ng",
+-      "snippet": "Discover Total in Nigeria Service Stations to purchase fuel, diesel, lubricants and other energy products. You can also service your car at Total Quartz Auto Se.",
+-      "search_query": "Nigeria fuel retail company station locations official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T09:47:26.915672+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+... diff truncated ...
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:03:28+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 45,526 bytes
+- **SHA-256:** `e742537bf36bf932a824e96c76986948ad1ad3109c8000e6525dfd4d45da2d13`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -46,7 +46,6 @@
+ from dotenv import load_dotenv
+ from ddgs import DDGS
+ from trafilatura import fetch_url, extract
+-from trafilatura.settings import DEFAULT_CONFIG
+ 
+ try:
+     from google import genai
+@@ -74,9 +73,6 @@
+ 
+ MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+ REQUEST_TIMEOUT = 20
+-TRAFILATURA_CONFIG = DEFAULT_CONFIG
+-TRAFILATURA_CONFIG.set("DEFAULT", "DOWNLOAD_TIMEOUT", str(REQUEST_TIMEOUT))
+-
+ MAX_PAGE_CHARS = 6500
+ MAX_TOTAL_PROMPT_CHARS = 105000
+ MAX_RESULTS_PER_QUERY_DEFAULT = 5
+@@ -406,76 +402,39 @@
+     full_pages = 0
+     snippets = 0
+     empty = 0
+-    download_failures = 0
+-    extraction_failures = 0
+ 
+     for i, source in enumerate(sources, 1):
+         log(f"Extract [{i}/{len(sources)}] {source['id']} {source['url']}")
+-
+         try:
+-            downloaded = fetch_url(
+-                source["url"],
+-                config=TRAFILATURA_CONFIG,
+-            )
+-
+-            if not downloaded:
+-                source["extraction_error"] = "Download returned no content."
+-                source["content"] = source.get("snippet", "")
++            downloaded = fetch_url(source["url"], timeout=REQUEST_TIMEOUT)
++            text = extract(
++                downloaded,
++                include_comments=False,
++                include_tables=True,
++                favor_recall=True,
++            ) if downloaded else None
++
++            if text and text.strip():
++                source["content"] = clean_text(text, MAX_PAGE_CHARS)
++                source["evidence_type"] = "FULL_PAGE_EXTRACTION"
++                full_pages += 1
++            else:
++                source["content"] = source["snippet"]
+                 source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-                download_failures += 1
+-
+-            else:
+-                try:
+-                    text = extract(
+-                        downloaded,
+-                        include_comments=False,
+-                        include_tables=True,
+-                        favor_recall=True,
+-                    )
+-
+-                    if text and text.strip():
+-                        source["content"] = clean_text(text, MAX_PAGE_CHARS)
+-                        source["evidence_type"] = "FULL_PAGE_EXTRACTION"
+-                        source["extraction_error"] = None
+-                        full_pages += 1
+-                    else:
+-                        source["extraction_error"] = (
+-                            "Download succeeded, but Trafilatura "
+-                            "could not extract meaningful text."
+-                        )
+-                        source["content"] = source.get("snippet", "")
+-                        source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-                        extraction_failures += 1
+-
+-                except Exception as exc:
+-                    source["extraction_error"] = (
+-                        f"Text extraction error: {type(exc).__name__}: {exc}"
+-                    )
+-                    source["content"] = source.get("snippet", "")
+-                    source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-                    extraction_failures += 1
+-
++                if source["content"]:
++                    snippets += 1
++                else:
++                    empty += 1
+         except Exception as exc:
+-            source["extraction_error"] = (
+-                f"Download error: {type(exc).__name__}: {exc}"
+-            )
+-            source["content"] = source.get("snippet", "")
++            source["extraction_error"] = str(exc)
++            source["content"] = source["snippet"]
+             source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-            download_failures += 1
+-
+-        if source["evidence_type"] == "SEARCH_SNIPPET_ONLY":
+-            if source.get("content"):
++            if source["content"]:
+                 snippets += 1
+             else:
+                 empty += 1
+ 
+-    log("\nExtraction summary:")
+-    log(f"  Full-page extractions: {full_pages}")
+-    log(f"  Snippet fallbacks: {snippets}")
+-    log(f"  Empty records: {empty}")
+-    log(f"  Download failures: {download_failures}")
+-    log(f"  Extraction failures: {extraction_failures}")
+-
++    log(f"\nExtraction totals: {full_pages} full pages, {snippets} snippets, {empty} empty")
+     return sources
+ 
+ 
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:03:30+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 45,526 bytes
+- **SHA-256:** `e742537bf36bf932a824e96c76986948ad1ad3109c8000e6525dfd4d45da2d13`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:03:40+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 45,526 bytes
+- **SHA-256:** `e742537bf36bf932a824e96c76986948ad1ad3109c8000e6525dfd4d45da2d13`
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T13:03:51+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 11,187 bytes
+- **SHA-256:** `84e5a8ddd3c796485a77c2e261586971048c5ac85745a98f3bef0de789df1f33`
+- **Previous path:** `account-discovery/discovery_queries.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
+ {
+-  "generated_at": "2026-11-27T12:01:16.323722+00:00",
++  "generated_at": "2026-11-27T12:03:51.219135+00:00",
+   "approved_segments": {
+     "FMCG Distributors": {
+       "priority": "Primary",
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:04:47+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 47,121 bytes
+- **SHA-256:** `39de4cc59af54869f765faacca971f1f680319322edfddf81036159027dc9b5f`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -46,6 +46,7 @@
+ from dotenv import load_dotenv
+ from ddgs import DDGS
+ from trafilatura import fetch_url, extract
++from trafilatura.settings import DEFAULT_CONFIG
+ 
+ try:
+     from google import genai
+@@ -73,6 +74,9 @@
+ 
+ MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+ REQUEST_TIMEOUT = 20
++TRAFILATURA_CONFIG = DEFAULT_CONFIG
++TRAFILATURA_CONFIG.set("DEFAULT", "DOWNLOAD_TIMEOUT", str(REQUEST_TIMEOUT))
++
+ MAX_PAGE_CHARS = 6500
+ MAX_TOTAL_PROMPT_CHARS = 105000
+ MAX_RESULTS_PER_QUERY_DEFAULT = 5
+@@ -402,39 +406,76 @@
+     full_pages = 0
+     snippets = 0
+     empty = 0
++    download_failures = 0
++    extraction_failures = 0
+ 
+     for i, source in enumerate(sources, 1):
+         log(f"Extract [{i}/{len(sources)}] {source['id']} {source['url']}")
++
+         try:
+-            downloaded = fetch_url(source["url"], timeout=REQUEST_TIMEOUT)
+-            text = extract(
+-                downloaded,
+-                include_comments=False,
+-                include_tables=True,
+-                favor_recall=True,
+-            ) if downloaded else None
+-
+-            if text and text.strip():
+-                source["content"] = clean_text(text, MAX_PAGE_CHARS)
+-                source["evidence_type"] = "FULL_PAGE_EXTRACTION"
+-                full_pages += 1
++            downloaded = fetch_url(
++                source["url"],
++                config=TRAFILATURA_CONFIG,
++            )
++
++            if not downloaded:
++                source["extraction_error"] = "Download returned no content."
++                source["content"] = source.get("snippet", "")
++                source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
++                download_failures += 1
++
+             else:
+-                source["content"] = source["snippet"]
+-                source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-                if source["content"]:
+-                    snippets += 1
+-                else:
+-                    empty += 1
++                try:
++                    text = extract(
++                        downloaded,
++                        include_comments=False,
++                        include_tables=True,
++                        favor_recall=True,
++                    )
++
++                    if text and text.strip():
++                        source["content"] = clean_text(text, MAX_PAGE_CHARS)
++                        source["evidence_type"] = "FULL_PAGE_EXTRACTION"
++                        source["extraction_error"] = None
++                        full_pages += 1
++                    else:
++                        source["extraction_error"] = (
++                            "Download succeeded, but Trafilatura "
++                            "could not extract meaningful text."
++                        )
++                        source["content"] = source.get("snippet", "")
++                        source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
++                        extraction_failures += 1
++
++                except Exception as exc:
++                    source["extraction_error"] = (
++                        f"Text extraction error: {type(exc).__name__}: {exc}"
++                    )
++                    source["content"] = source.get("snippet", "")
++                    source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
++                    extraction_failures += 1
++
+         except Exception as exc:
+-            source["extraction_error"] = str(exc)
+-            source["content"] = source["snippet"]
++            source["extraction_error"] = (
++                f"Download error: {type(exc).__name__}: {exc}"
++            )
++            source["content"] = source.get("snippet", "")
+             source["evidence_type"] = "SEARCH_SNIPPET_ONLY"
+-            if source["content"]:
++            download_failures += 1
++
++        if source["evidence_type"] == "SEARCH_SNIPPET_ONLY":
++            if source.get("content"):
+                 snippets += 1
+             else:
+                 empty += 1
+ 
+-    log(f"\nExtraction totals: {full_pages} full pages, {snippets} snippets, {empty} empty")
++    log("\nExtraction summary:")
++    log(f"  Full-page extractions: {full_pages}")
++    log(f"  Snippet fallbacks: {snippets}")
++    log(f"  Empty records: {empty}")
++    log(f"  Download failures: {download_failures}")
++    log(f"  Extraction failures: {extraction_failures}")
++
+     return sources
+ 
+ 
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:35:43+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 49,697 bytes
+- **SHA-256:** `3c3a972ea8a73fed16f01fcc36fdf65c96e5d3e79ef2018b799b16a85dd503a3`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,3 +1,4 @@
++
+ #!/usr/bin/env python3
+ """
+ Moniepoint GTM Systems OS: account discovery and Clay export.
+@@ -82,6 +83,11 @@
+ MAX_RESULTS_PER_QUERY_DEFAULT = 5
+ MAX_COMPANIES_DEFAULT = 150
+ PAUSE_BETWEEN_REQUESTS = 0.25
++
++# Search reliability controls.
++SEARCH_MAX_ATTEMPTS = 3
++SEARCH_RETRY_BASE_DELAY = 2
++SEARCH_RETRY_MAX_DELAY = 8
+ 
+ SEGMENTS = {
+     "FMCG Distributors": {
+@@ -355,45 +361,112 @@
+     failures: list[dict] = []
+     seen: set[str] = set()
+ 
++    successful_queries = 0
++    empty_queries = 0
++    failed_queries = 0
++    total_retries = 0
++
+     with DDGS() as ddgs:
+         for index, item in enumerate(query_plan, 1):
+             query = item["query"]
+             log(f"\n[{index}/{len(query_plan)}] Search: {query}")
+-            try:
+-                results = ddgs.text(query, max_results=max_results)
+-                count = 0
+-                for result in results or []:
+-                    url = normalise_url(result.get("href"))
+-                    if not url or url in seen:
+-                        continue
+-                    seen.add(url)
+-                    sid = f"D{len(sources) + 1:05d}"
+-                    sources.append({
+-                        "id": sid,
+-                        "title": clean_text(result.get("title"), 500),
+-                        "url": url,
+-                        "domain": domain_from_url(url),
+-                        "snippet": clean_text(result.get("body"), 2500),
+-                        "search_query": query,
+-                        "query_type": item["query_type"],
+-                        "segment_hint": item["segment_hint"],
+-                        "retrieved_at": utc_now(),
+-                        "evidence_type": "SEARCH_SNIPPET_ONLY",
+-                        "content": "",
+-                        "extraction_error": None,
+-                    })
+-                    count += 1
+-                log(f"  Unique results: {count}")
+-            except Exception as exc:
++
++            results = None
++            last_error = None
++            query_succeeded = False
++
++            for attempt in range(1, SEARCH_MAX_ATTEMPTS + 1):
++                try:
++                    # Materialise the results inside the try block. Some DDGS
++                    # backends can raise while the result iterator is consumed.
++                    results = list(
++                        ddgs.text(query, max_results=max_results) or []
++                    )
++                    query_succeeded = True
++                    last_error = None
++
++                    if attempt > 1:
++                        log(f"  Search recovered on attempt {attempt}/{SEARCH_MAX_ATTEMPTS}")
++
++                    break
++
++                except Exception as exc:
++                    last_error = exc
++
++                    if attempt < SEARCH_MAX_ATTEMPTS:
++                        delay = min(
++                            SEARCH_RETRY_BASE_DELAY * (2 ** (attempt - 1)),
++                            SEARCH_RETRY_MAX_DELAY,
++                        )
++                        total_retries += 1
++                        log(
++                            f"  Search attempt {attempt}/{SEARCH_MAX_ATTEMPTS} failed: "
++                            f"{type(exc).__name__}: {exc}"
++                        )
++                        log(f"  Retrying in {delay} seconds...")
++                        time.sleep(delay)
++                    else:
++                        log(
++                            f"  Search failed after {SEARCH_MAX_ATTEMPTS} attempts: "
++                            f"{type(exc).__name__}: {exc}"
++                        )
++
++            if not query_succeeded:
++                failed_queries += 1
+                 failures.append({
+                     "query": query,
+                     "query_type": item["query_type"],
+                     "segment_hint": item["segment_hint"],
+-                    "error": str(exc),
++                    "failure_type": type(last_error).__name__ if last_error else "UnknownError",
++                    "error": str(last_error) if last_error else "Unknown search failure",
++                    "attempts": SEARCH_MAX_ATTEMPTS,
+                     "retrieved_at": utc_now(),
+                 })
+-                log(f"  Search failed: {exc}")
++                time.sleep(PAUSE_BETWEEN_REQUESTS)
++                continue
++
++            if not results:
++                empty_queries += 1
++                log("  Search completed successfully: zero results.")
++                time.sleep(PAUSE_BETWEEN_REQUESTS)
++                continue
++
++            successful_queries += 1
++            count = 0
++
++            for result in results:
++                url = normalise_url(result.get("href"))
++                if not url or url in seen:
++                    continue
++
++                seen.add(url)
++                sid = f"D{len(sources) + 1:05d}"
++
++                sources.append({
++                    "id": sid,
++                    "title": clean_text(result.get("title"), 500),
++                    "url": url,
++                    "domain": domain_from_url(url),
++                    "snippet": clean_text(result.get("body"), 2500),
++                    "search_query": query,
++                    "query_type": item["query_type"],
++                    "segment_hint": item["segment_hint"],
++                    "retrieved_at": utc_now(),
++                    "evidence_type": "SEARCH_SNIPPET_ONLY",
++                    "content": "",
++                    "extraction_error": None,
++                })
++                count += 1
++
++            log(f"  Unique results: {count}")
+             time.sleep(PAUSE_BETWEEN_REQUESTS)
++
++    log("\nSearch summary:")
++    log(f"  Successful queries: {successful_queries}")
++    log(f"  Queries returning zero results: {empty_queries}")
++    log(f"  Queries still failing after retries: {failed_queries}")
++    log(f"  Total retry attempts: {total_retries}")
++    log(f"  Unique sources discovered: {len(sources)}")
+ 
+     return sources, failures
+ 
+@@ -1026,7 +1099,10 @@
+         write_json(EVIDENCE_PATH, {
+             "generated_at": utc_now(), "sources": [], "search_failures": failures
+         })
+-        raise RuntimeError("No sources discovered. Check DDGS connectivity and retry.")
++        raise RuntimeError(
++            "No sources discovered. Review search_failures in the evidence register. "
++            "The search backend may be temporarily unavailable."
++        )
+ 
+     sources = extract_sources(sources)
+     source_map = {s["id"]: s for s in sources}
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:35:44+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 49,697 bytes
+- **SHA-256:** `3c3a972ea8a73fed16f01fcc36fdf65c96e5d3e79ef2018b799b16a85dd503a3`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:35:47+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 49,697 bytes
+- **SHA-256:** `3c3a972ea8a73fed16f01fcc36fdf65c96e5d3e79ef2018b799b16a85dd503a3`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:35:51+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 49,697 bytes
+- **SHA-256:** `3c3a972ea8a73fed16f01fcc36fdf65c96e5d3e79ef2018b799b16a85dd503a3`
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T13:36:30+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 11,187 bytes
+- **SHA-256:** `eea6bbeb09434738f12cb7657a4570fb483fb98078222316efc695a8ed2e148b`
+- **Previous path:** `account-discovery/discovery_queries.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
+ {
+-  "generated_at": "2026-11-27T12:03:51.219135+00:00",
++  "generated_at": "2026-11-27T12:36:30.719084+00:00",
+   "approved_segments": {
+     "FMCG Distributors": {
+       "priority": "Primary",
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T13:45:30+01:00
+- **Path:** `account-discovery/evidence_register.json`
+- **Size:** 569,292 bytes
+- **SHA-256:** `5e2a34b42d618e7fcb2deb5e4df6b78283c2e312c1a909730aa4941459d36acc`
+- **Previous path:** `account-discovery/evidence_register.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,237 +1,2120 @@
+ {
+-  "generated_at": "2026-11-27T12:03:09.701579+00:00",
+-  "sources": [],
+-  "search_failures": [
+-    {
+-      "query": "Nigeria FMCG distributor company depots warehouses distribution network",
++  "generated_at": "2026-11-27T12:45:30.845534+00:00",
++  "model": "gemini-3.1-flash-lite",
++  "approved_segments": [
++    "FMCG Distributors",
++    "Petrol Station Networks",
++    "Retail Chains / Supermarkets",
++    "QSR Groups",
++    "Pharmacy Chains",
++    "Logistics / Haulage",
++    "Specialised Healthcare / Diagnostic Networks"
++  ],
++  "automated_signal_priorities": [
++    "FINANCE_RECRUITMENT",
++    "MULTI_BRANCH_EXPANSION"
++  ],
++  "search_failures": [],
++  "sources": [
++    {
++      "id": "D00001",
++      "title": "FMCG Distributions Ltd – –",
++      "url": "https://fmcgdistribution.org",
++      "domain": "fmcgdistribution.org",
++      "snippet": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. u000bIf you are looking for a provider of efficient and wide- reaching distribution for your brand (s) in Nigeria, then you have come to the right place!",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "error": "No results found.",
+-      "retrieved_at": "2026-11-27T12:01:32.403180+00:00"
+-    },
+-    {
+-      "query": "Nigeria food beverage consumer goods distributor regional depots company",
++      "retrieved_at": "2026-11-27T12:36:49.210107+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. If you are looking for a provider of efficient and wide- reaching distribution for your brand(s) in Nigeria, then you have come to the right place!",
++      "extraction_error": null
++    },
++    {
++      "id": "D00002",
++      "title": "FMCG Distribution – Fortune Network Services",
++      "url": "https://fortunenetworkservices.com/fmcg",
++      "domain": "fortunenetworkservices.com",
++      "snippet": "With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "error": "No results found.",
+-      "retrieved_at": "2026-11-27T12:01:36.044767+00:00"
+-    },
+-    {
+-      "query": "Nigeria FMCG wholesale distributor company official website",
++      "retrieved_at": "2026-11-27T12:36:49.210248+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Close (Authorized Distributor in Africa) At Fortune Network Services, we are proud to be recognized as a key distributor in Nigeria’s FMCG (Fast-Moving Consumer Goods) sector, delivering value and reliability across the supply chain. With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria. - Packaged Foods - Snacks - Non-Alcoholic Beverages - Alcoholic Beverages - Chocolates - Biscuits And many more everyday essentials Our diverse FMCG portfolio is backed by a strong logistics and distribution infrastructure, we ensure efficient warehousing, timely delivery, and market reach in both urban and rural regions. Our commitment to quality, speed, and customer satisfaction has positioned us as a top-tier distributor in Nigeria’s FMCG landscape. Whether you're a brand looking to penetrate the Nigerian market or a business in need of reliable product supply, Fortune Network Services is your trusted distribution partner. Contact Us info@fortunenetworkservices.com +(234) 017006350 No 4 Okunola Martins Close, Off Okotie Ebo street, Awolowo Road Ikoyi Lagos, Nigeria. Copyright 2022 by Fortune Group",
++      "extraction_error": null
++    },
++    {
++      "id": "D00003",
++      "title": "Welcome to All Brands & Commodities Distribution Limited ...",
++      "url": "http://abcd.com.ng",
++      "domain": "abcd.com.ng",
++      "snippet": "1 day ago · We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "FMCG Distributors",
+-      "error": "No results found.",
+-      "retrieved_at": "2026-11-27T12:01:38.584730+00:00"
+-    },
+-    {
+-      "query": "Nigeria petrol station network operator multiple filling stations company",
++      "retrieved_at": "2026-11-27T12:36:49.210314+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "- Retail Distribution Experts We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives. - Trade Professionals With our clear understanding of the trade structure, we offer our clients exciting distribution experience in a fragmented Trade such as Nigeria. - Fit-For-Channel Infrastructure We deploy Fit for Channel Direct-to-Retail infrastructures to ensure that channel and territory potentials are harnessed.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00004",
++      "title": "Nigerian FMCG Distribution Company — P&E Distribution",
++      "url": "https://pedistributions.com",
++      "domain": "pedistributions.com",
++      "snippet": "P&E Distribution is a Nigerian FMCG distributor headquartered in Ibadan, currently delivering to supermarkets and retail stores in Oyo, Ogun, Osun, Ondo and Lagos, and building towards a national network.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:49.210364+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Coverage is listed by state. Delivery to a specific town or address is confirmed by our sales team. Future expansion We plan to grow beyond our current states over time. Additional states will only be listed here once deliveries are confirmed. ABOUT P&E DISTRIBUTION Who We Are and Who We Serve P&E Distribution is a growing Nigerian FMCG distribution company headquartered in Ibadan, Oyo State. We are a distributor of Pamphills Yogurt and currently deliver directly to supermarkets and retail stores across Oyo, Ogun, Osun, Ondo and Lagos states. We supply businesses only and do not sell directly to consumers. Our long-term ambition is to become a leading FMCG distribution company across Nigeria. Currently serving five states, we will extend our distribution network state by state as capacity grows. Whether you’re a brand owner, retailer, or business partner, P&E Distribution is your reliable partner for market expansion — today in Oyo, Ogun, Osun, Ondo and Lagos, and growing across Nigeria. Stronger Partnerships Wider Market Reach Sustainable Growth",
++      "extraction_error": null
++    },
++    {
++      "id": "D00005",
++      "title": "Euro Mega Atlantic Nigeria Ltd | Premier FMCG Distribution",
++      "url": "https://euro-mega.net",
++      "domain": "euro-mega.net",
++      "snippet": "Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria.",
++      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:49.210418+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Nigeria's Premier Distribution Network Powering the Nation's Supply Chain Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria. Our Portfolio Featured Brands & Categories Household So Klin Premium Detergents & Household Cleaners Good Mama Clean Home, Happy Family Food Supreme Noodles Every Bite, Supremely Right Beverages Top Café Premium Coffee & Beverages 2014 Incorporated 4+ Major Brands Who We Are Modern Nigeria. Euro Mega Atlantic Nigeria Limited (EMANL) is a Sales and Distribution company for Non-Food and Food products. Incorporated in 2014 for the sales and distribution of fast-moving consumer goods, with its corporate headquarters in Lagos, Nigeria. Proud distributor of So Klin, Good Mama Detergent and also distributes Supreme Noodles and Top Café. - Extensive Depot & Warehouse Infrastructure - Nationwide Reach in Lagos, Abuja, Ibadan & Beyond - Comprehensive Sales Force Management Our Expertise Operational Excellence We provide end-to-end logistics solutions tailored for high-volume FMCG distribution. Strategic distribution networks ensuring timely delivery from factory to shelf across all major regions. Secure, climate-controlled storage facilities optimized for inventory turnover and preservation. Data-driven merchandising strategies and sales force management to maximize market penetration. We operate across key economic corridors to ensure speed and reliability. Get In Touch Ready to partner with Euro Mega Atlantic? Reach out to our sales team for a quote or distributor registration. 1, Henry Carr Street, Oba Akran, Ikeja, Lagos, Nigeria. Our Head Office Operational Status Active & Operational",
++      "extraction_error": null
++    },
++    {
++      "id": "D00006",
++      "title": "LS Foods Limited | FMCG Food Distributor In Nigeria",
++      "url": "https://lsfoodslimited.com",
++      "domain": "lsfoodslimited.com",
++      "snippet": "Authorised FMCG Food Distributor In Nigeria. With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved.",
++      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:51.821497+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved. LS Foods Limited is a leading food distribution company built on the foundation of trust, efficiency, and an unwavering commitment to quality. We connect top food manufacturing brands with wholesalers, retailers, supermarkets, and end consumers across Nigeria — ensuring that the right products reach the right people at the right time. Founded on the belief that every Nigerian household deserves access to quality, affordable food products, we have grown into a formidable force in the FMCG distribution sector. Our operations span multiple states, our partnerships span the best brands in the industry, and our promise is simple: consistent supply, fair pricing, and exceptional service — every time. To provide reliable, efficient, and cost-effective food distribution services, ensuring that quality FMCG products are consistently accessible to businesses and households across Nigeria. To be the most trusted and expansive FMCG distribution partner in Nigeria, bridging the gap between world-class manufacturers and the everyday consumer. Authentic, quality-assured products directly from the source. Integrated operations ensuring zero supply chain gaps. Full transparency and integrity in every transaction. Dedicated professionals serving your business with speed and accuracy. Four core service pillars that drive our operations and deliver value to our partners. 01 Bulk supply to traders, markets, and distributors with unmatched reliability. 02 Stocking supermarkets, shops, and kiosks with reliable, consistent inventory. 03 Large-volume order fulfilment and logistics for industrial and institutional clients. 04 Dedicated account support, after-sales follow-up, and trade relationship management. We partner with a diverse range of customers across the supply chain to ensure quality products reach every table. Supplying bulk quantities to distributors and major market hubs with unmatched reliability. Stocking neighborhood shops and kiosks with fast-moving, high-demand inventory. Delivering premium packaged goods to modern trade outlets and grocery marts. Ensuring families get fresh, nutritious, and affordable food staples every day. The Right Products. The Right Price. The Right Time — Every Time. Essential everyday food supplies sourced from trusted manufacturers and mills. Includes: - Flour & grains - Sugar & salt - Tomato products - Condiments High-quality cooking oils and kitchen essentials for households, retailers, and businesses. - Vegetable oil - Palm oil - Specialty cooking oils - Cooking ingredients Reliable packaged consumer goods for modern retail and everyday consumption. - Dairy products - Beverages - Packaged foods - Canned foods We collaborate with the world's leading FMCG brands to bring quality products to your shelves.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00007",
++      "title": "List of Food Distribution Companies in Nigeria Ensuring Food ...",
++      "url": "https://finelib.com/business/food/food-distribution",
++      "domain": "finelib.com",
++      "snippet": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers.",
++      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:51.821573+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers. List your food distribution business to reach food producers and retailers seeking distribution services across Nigeria. | Food Distribution Ajao Food Services is a major distributor to many food production companies for retailers and consumers. KM2 CocaCola Road, Off Oju Ore Roundabout Station, Sango Ota, Ogun State Nigeria 0903 693 7618 Ammouri Foods specialises in the baking and distribution of snacks, breads and pastries and is lcated in Ogun State Nigeria. Fareast Mercantile Co. Limited is the makers and distributors of Similac, geisha, isomil, ovaltine and Heinz food products. 80B, Lafiaji Dolphin Estate, Dolphin Estate Eti Osa, Lagos Nigeria 0909 5325 236, 0909 5325 229 jollof.com, provides cup cakes, catering services & events management. Next International Nigeria Limited is a distributor of fast moving consumer goods in Nigeria with products in drinks and liquors, babies & kiddies products, frozen food, cosmetics, beverages and more. Opeyemi Foods is a major distributor to many food production companies for retailers and consumers. 22 Makera Road Kakuri, Kaduna South, Kaduna State Nigeria 0819 175 8306, 0819 175 8306, 0809 906 0670 Rafofoods Limited offers food manufacturing and distribution services on pando yam, wheat flour and rice in Nigeria. The Essential Organic Food Company is into the distribution of organic food products walnut, coca, cashew, vanilla almond milk and much more. Wigmore Wholesale offers distribution services in grocery, fruits & vegetables, toiletries and lots more. | |",
++      "extraction_error": null
++    },
++    {
++      "id": "D00008",
++      "title": "Betty distribution | FMCG Food Distributor in Nigeria",
++      "url": "https://bettydistribution.com",
++      "domain": "bettydistribution.com",
++      "snippet": "Welcome to Betty Distribution, we’re proud to be a reliable wholesale food distributor Nigeria, offering your favorite FMCG food products with fast delivery and consistent supply to wholesalers retailers and consumers.",
++      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:51.821628+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "top of page FOOD DISTRIBUTION HUB WELCOME TO HOME OF QUALITY FOOD PRODUCTS Who we are Betty Distribution is a reputable food distribution company focused on popular and upcoming consumable food brands. We have a robust route to market that ensures efficient Distribution availability and affordability. WHAT WE DO 01 WHOLESALE 02 RETAIL 03 TONNAGE SHIPMENT 04 CUSTOMER SERVICE VISION TO BE THE NUMBER ONE DISTRIBUTION COMPANY IN WEST AFRICA MISSION TO BE IN EVERY NEIGHBOURHOOD PROVIDING EXCEPTIONAL PRODUCT EXPERIENCE THAT EXCITE, STIMULATE AND SATISFY WITH EXCLUSIVE INNOVATIVE OFFERINGS IN DAILY FOOD NEEDS. VALUES EXCELLENCE SELF-DISCIPLINE RESULT ORIENTED INTEGRITY TEAMWORK CUSTOMER CENTRIC OUR PARTNERS bottom of page",
++      "extraction_error": null
++    },
++    {
++      "id": "D00009",
++      "title": "Top 20 FMCG Companies in Nigeria in 2026 - Duplo",
++      "url": "https://tryduplo.com/blog/top-20-fmcg-companies-in-nigeria",
++      "domain": "tryduplo.com",
++      "snippet": "Sep 16, 2026 · Nigeria's listed consumer goods sector crossed NGN 3.5 trillion in H1 2026. Here are the top 20 FMCG companies and how distributors can manage payments at scale.",
++      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:51.821680+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "The FMCG sector is a vital contributor to Nigeria’s GDP, being the fourth-largest sector in the economy. It creates employment for more than three million people. Nigeria’s consumer goods industry has continued to demonstrate resilience in 2026. The listed consumer goods sector crossed NGN 3.5 trillion in combined revenue in the first half of 2026, with the top 10 companies generating combined profits of NGN 601.74 billion during the period. BUA Foods alone accounted for 49.47% of that combined profit, recording NGN 292.26 billion in profit after tax and a net profit margin of 38.20%, the highest in the sector. The results reflect a sector that is learning to do more with less: reformulating products to incorporate local inputs, investing in operational efficiency, and building financial discipline into the distribution chain. For distributors working with these companies, the pressure on margins makes payment and cash flow management more consequential than ever. The various consumer goods companies in Nigeria have been broadly grouped into three categories: - Household care - Personal care - Food and beverages ‍The Current State of Nigeria’s FMCG Market Strong Profits Despite Flat Revenue Growth Nigeria’s top 10 listed consumer goods companies generated more than NGN 3.5 trillion in combined revenue in H1 2026 and NGN 601.74 billion in combined profit after tax. The growth is coming from cost controls, price increases, and operational efficiency rather than from increased consumer spending volumes. Revenue growth remained largely flat across many companies despite widespread price increases, indicating that volume pressure from weakening purchasing power is offsetting the benefit of higher prices per unit. Rising Credit Sales Exposure One of the most significant trends in Nigeria’s FMCG sector in 2026 is the surge in trade receivables. At Nestlé Nigeria, trade receivables surged almost fivefold to NGN 26.9 billion in Q1 2026 from NGN 5.4 billion in the same period of 2025. At NASCON Allied Industries, receivables represented more than 150% of quarterly revenue. Weakening consumer spending power is forcing FMCG companies to extend more credit to their distribution networks, which increases the pressure on distributors to manage collections and cash flow tightly. Local Sourcing and Cost Adaptation To cut the rising costs of imports, FMCG companies are reformulating products and shifting toward more local inputs. Unilever has pivoted to brands that incorporate more local sourcing. This trend is reducing forex dependency but requires distributors to stay close to product changes and adapt their sales positioning accordingly. Our FMCG Payments Playbook covers this extensively. Top 20 FMCG Companies in Nigeria As Africa’s largest consumer-goods producer, Nigeria has more than 100 listed FMCG companies. Selecting the top names from this list wasn’t easy. Using the criteria below, we narrowed it down to the final twenty. - Revenue - Product Range - Cross-country Penetration - The popularity of product range If you are looking for some of the best in this industry, these are the top 20 FMCG companies in Nigeria: - Dangote Group - Nestlé Nigeria Plc - BUA Foods Plc - Nigerian Breweries Plc - Unilever Nigeria Plc - Guinness Nigeria Plc - Cadbury Nigeria Plc - Flour Mills of Nigeria (FMN) - Honeywell Flour Mills Plc - PZ Cussons Nigeria Plc - NASCON Allied Industries Plc - FrieslandCampina Wamco Nigeria Plc - Dufil Prima Foods (Indomie) - Promasidor Nigeria Limited - Chi Limited - Coca-Cola HBC Nigeria Limited - Seven-Up Bottling Company - International Breweries Plc - Reckitt Benckiser Nigeria - UAC of Nigeria Plc Every month, new companies spring up, and existing ones release new products. Each has its own list of products, but how do you know which ones are the best for your distribution business? What stands them out among consumers? One word: Research! Take time to research each company thoroughly and understand how their products perform in your area. 👉 Read more: How to Start a Successful FMCG Distribution Business in Nigeria, Cost Control and Efficiency in FMCG Operations: 4 Strategies to Consider The Payment Challenge Every FMCG Distributor Knows Distributing for any of the companies above means collecting from dozens of retailers, paying principal suppliers on tight terms, and reconciling transactions that arrive without reference numbers throughout every working day. With trade receivables rising sharply across the sector, the pressure on distributors to collect efficiently and pay reliably has never been higher. Most Nigerian FMCG distributors are managing this across spreadsheets, multiple bank portals, and WhatsApp approval chains. A distributor collecting from 200 active retailers making two to three payments per month is managing 400 to 600 individual payment matching exercises every month. At 15 minutes per unmatched transfer, that is up to 150 hours of finance team time every month on a process that should be automatic. How FMCG Distributors Can Thrive in 2026 1. Embrace Digital Payment Solutions Modern distributors are adopting digital payment platforms that enable seamless transactions with retailers while providing real-time visibility into cash flow and outstanding receivables. With FMCG companies extending more credit across their distribution networks, having accurate real-time receivables data is no longer optional. For distributors operating as registered entities, NRS e-invoicing compliance is also now a mandatory part of doing business digitally. 2. Optimise Working Capital Management With high interest rates and rising credit sales exposure across the sector, efficient working capital management is critical. Focus on reducing Days Sales Outstanding through better credit management, negotiating favourable payment terms with principals, and leveraging technology for faster invoice processing and payment collection. 3. Data-Driven Decision Making Understanding sales patterns, inventory turnover, and retailer performance enables better decisions. Distributors who leverage analytics can optimise stock levels, identify high-performing products, and allocate resources more efficiently in a market where margins are thin and getting thinner. 4. Build Stronger Retailer Relationships Successful distributors are providing credit facilities to trusted retailers, offering merchandising support, and creating loyalty programmes to incentivise consistent purchases. In a marke",
++      "extraction_error": null
++    },
++    {
++      "id": "D00010",
++      "title": "Fortunes Enterprises — Consumer Goods Wholesale Distributor ...",
++      "url": "http://fortunesenterprises.com.ng",
++      "domain": "fortunesenterprises.com.ng",
++      "snippet": "Fortunes Enterprises is a consumer goods wholesale distributor in Nigeria. We purchase FMCG products in bulk from manufacturers and sell wholesale to retailers, supermarkets, shops, and open market traders.",
++      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:51.821728+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Consumer Goods Wholesale Distributor · Nigeria goods wholesale. Fortunes Enterprises purchases fast-moving consumer goods (FMCG) in bulk from manufacturers and suppliers, then sells them at wholesale prices to retailers, supermarkets, shops, and open market traders across Nigeria. We buy consumer goods in bulk from FMCG manufacturers and authorised suppliers at competitive rates. Goods are received, verified, and stored in our organised multi-branch depots until ordered. We resell those goods at wholesale prices to retailers, traders, and businesses across Nigeria. Orders are delivered to our retail and business customers via our own fleet or collected from depot. Our Business Model Fortunes Enterprises is a consumer goods wholesale distribution company. We do not manufacture products. We purchase finished consumer goods in large quantities from FMCG manufacturers and authorised suppliers, store them in our warehouses, and resell them at wholesale prices to businesses that need them. 01 Fortunes Enterprises purchases consumer goods — including dairy products, beverages, food items, and household products — directly from manufacturers and authorised distributors in large quantities. 02 All purchased goods are received, inspected, and stored in our organised warehouses. We maintain stock across multiple branches to ensure consistent availability for our customers. 03 We sell these goods at wholesale prices to retailers, supermarkets, provision stores, pharmacies, kiosks, and open market traders who stock their shelves and sell directly to end consumers. 04 Orders placed by our retail customers are fulfilled from our warehouse stock and delivered to them via our own fleet or collected in-person from our depots. Who We Sell To Our customers are businesses, not individual consumers. We supply wholesale to: Supermarkets & Retail Stores Provision Stores & Kiosks Open Market Traders Sub-Distributors & Wholesalers Hotels, Restaurants & Canteens Institutional & Bulk Buyers Company Profile Fortunes Enterprises is a registered consumer goods wholesale distribution company based in Nigeria. Our business activity is the bulk purchase of fast-moving consumer goods (FMCG) — including dairy, beverages, food products, and household items — from manufacturers and authorised suppliers, and the subsequent wholesale resale of those goods to retailers, provision stores, supermarkets, and open market traders. We do not sell directly to individual consumers. Our customers are businesses and traders who purchase from us in quantity to supply their own customers. We operate from organised warehouses, maintain multi-branch stock across depots, and run a tracked delivery fleet to fulfil customer orders. [ Depot to Door ] Warehouse Stock received, verified, and logged by branch. Distribution Hub Orders consolidated and routed to the fleet. Retail Shelf Delivered on schedule, ready to sell. Partner Ledger We carry and distribute trusted FMCG names across dairy, beverages, and household categories. 01 Friesland Campina Dairy & Nutrition 02 Nestlé Food & Beverages 03 Promasidor Dairy & Beverages 04 Chi Limited Juice & Dairy 05 Dano Foods Dairy & Nutrition Product Categories These are the categories of FMCG products we purchase from manufacturers and resell wholesale to retailers and traders. Milk, milk powder, and nutrition brands for households and retailers. Juices, water, and soft drinks stocked across every depot. Pantry staples, seasoning cubes, and packaged food essentials. Soaps, detergents, and everyday household care products. Trusted baby food and care essentials for growing families. Biscuits, sweets, and snack brands moved in volume. Operations not a guess. Every branch runs on the same recorded process — so stock counts hold up and nothing moves unaccounted for. POS Point of Sale Every sale recorded the moment it happens, across every branch. GRN Goods Received Notes Incoming stock is checked and logged the moment it lands. TRF Stock Transfers Inventory moves between branches with a clear paper trail. PO Purchase Orders Restocking runs on approvals, not assumptions. VIS Multi-Branch Visibility Stock levels for every branch, visible from one place. RPT Reporting Sales, stock, and margin reports, ready when you need them. Why Fortunes On-schedule drops from depot to door, tracked end to end. Wholesale and retail rates set upfront, no surprises later. What's logged as available is what's actually on the shelf. One point of contact for every account, every order. Dispatch shelves stocked. Reach out for wholesale pricing, bulk orders, or a new distribution account. Warehouse [ Add your warehouse / office address ] Phone [ Add phone number ] Email [ Add email address ] Hours [ Add operating hours ]",
++      "extraction_error": null
++    },
++    {
++      "id": "D00011",
++      "title": "Wholesale FMCG Distributor in Nigeria | DOPASS Company Ltd",
++      "url": "https://dopasscompany.com",
++      "domain": "dopasscompany.com",
++      "snippet": "DOPASS Company Ltd is a leading FMCG wholesale and distribution company in Nigeria, supplying beverages, noodles, groceries, detergents and household products.",
++      "search_query": "Nigeria FMCG wholesale distributor company official website",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "FMCG Distributors",
++      "retrieved_at": "2026-11-27T12:36:54.482519+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Your Trusted FMCG Distribution Partner DOPASS COMPANY LIMITED is a multinational company incorporated in Nigeria under the Laws of the Federal Republic of Nigeria with RC number BN2657748 and whose registered office is located at No 77 Lagos Line, Etimedem Park Calabar, Cross River State, Nigeria. Our online store makes it easy to browse products, place orders, and request quotations for bulk purchases. Whether you are buying for your home, shop, or business, DOPASS Company Ltd is your dependable partner for quality products, convenient shopping, and exceptional service Reliable Distribution Services DOPASS COMPANY LIMITED is a key distribution company with a federal government authorized partnership franchise to: GUINNESS NIGERIA PLC- Guinness Malta can, Pineapple Smirnoff Ice, Orijin, more NIGERIA BREWERIES PLC- Heineken, 33 Export, Life, more CHECKERS AFRICA LIMITED- Checkers custard 3-in-1 milk, more ASPIRA- Viva Detergent: Viva 80g, viva 170g, more EXPAND GLOBAL INDUSTRIES LIMITED- Waw 80g, waw 60g, more MULTIPRO CONSUMER PRODUCTS LIMITED- INDOMIE : Super Pack Indomie , Hungry man, more PRIMERA FOODS NIGERIA LIMITED- Top cafe: 3 in 1 Tea, Supreme Noodles, more EUROMEGA ATLANTIC NIGERIA LIMITED- Good Mama Detergent, So Klin Detergent,more DARAJU INDUSTRIES LIMITED- Extreme Charcoal Toothpaste, Mymy Toothpaste, more MAMUDA CARE LIMITED- Mama Joy Detergent: Mama joy 85g, Mama joy 180, Mama joy 800g, More SHALINA HEALTHCARE NIGERIA LIMITED- Shaltoux, Epiderm Cream, more OUR COMPANY COVERAGE AREAS: 1. NIGERIAN 2. CAMEROON 3. GUINEA REPUBLIC 4. CHAD 5. GHANA 6+ Years of experience",
++      "extraction_error": null
++    },
++    {
++      "id": "D00012",
++      "title": "Nigeria Petrol Station Companies - Top Players' List",
++      "url": "https://mordorintelligence.com/industry-reports/nigeria-petrol-station-market/companies",
++      "domain": "mordorintelligence.com",
++      "snippet": "List of the top Nigeria Petrol Station companies based on extensive research conducted by Mordor Intelligence analysts and expert advisors that identified these brands to be the leaders and major players in the Nigeria Petrol Station sector.",
++      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "error": "No results found.",
+-      "retrieved_at": "2026-11-27T12:01:41.345164+00:00"
+-    },
+-    {
+-      "query": "Nigeria fuel retail company station locations official website",
++      "retrieved_at": "2026-11-27T12:36:57.413743+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "MI Company Positioning Matrix: Nigeria Petrol Station Market Evaluation Parameters MI Matrix Go to MI Matrix MI Company Positioning Matrix The MI Company Positioning Matrix is a comprehensive framework designed to evaluate and position companies within a specific market segment based on two main dimensions: Market Influence and Organizational Agility. This framework helps stakeholders understand the relative positioning of companies based on their current market impact and their ability to adapt and thrive in a dynamic environment. The Matrix is divided into four quadrants that illustrate different strategic positions: - Market Titans (Upper Right Quadrant): Companies positioned here indicate robust market presence and strong adaptability to future trends. - Established Players (Lower Right Quadrant): These companies have strong current performance and potential for strategic adjustments to enhance flexibility. - Innovative Contenders (Upper Left Quadrant): Positioned with high agility, these companies are innovative and well-prepared for future opportunities, focusing on growth and expansion. - Aspiring Challengers (Lower Left Quadrant): Companies in this quadrant offer specialized products or services, emphasizing targeted strategies and unique market segments. MI Company Positioning Matrix: Nigeria Petrol Station Market Company Profiles | Company Profiles | | | |---|---|---| | Company | Market Influence Summary | Organizational Agility Summary | |---|---|---| | Market Titans | | | | TotalEnergies SE | Establishing comprehensive service offerings and highly consistent quality standards, with innovative energy solutions and sustainability initiatives. | Extensive use of streamlined processes and advanced technology to adapt quickly without sacrificing service quality, ensuring operational excellence. | | National Nigerian Petroleum Corporation | Strong governmental ties and pivotal role in the upstream and downstream markets, leveraging national infrastructure projects. | Efficient coordination among subsidiaries, utilizing robust infrastructure to navigate complex market conditions and maintain steady output. | | Sharon Group Nigeria | Emphasizes localized presence and customer engagement, while enhancing service delivery through regional partnerships and alliances. | Proactive decision-making supported by strong local networks, enabling effective resource allocation and rapid resolution of regional challenges. | | Oando PLC | Broadening product offerings while maintaining competitive pricing strategies to ensure favorable market standing. Strong brand loyalty among diverse consumer bases. | Efficient internal processes and cross-functional teams drive quick adaptation to changing conditions, while maintaining consistent service levels. | | MRS Holdings Ltd | Focused diversification in services with a stable operational base, creating a unique position through customized service options. | Fostering adaptive culture through training and development initiatives, ensuring resourceful response to evolving customer needs and market trends. | | Aspiring Challengers | | | | Almoner Petroleum and Gas Limited | Focusing on niche markets within regional boundaries with limited outreach. Opportunities focus on refining core offerings. | Responding to market demands through small-scale operations and focusing on incremental improvements. Exploring strategic partnerships for growth opportunities. | Get hard to find intelligence on your customers, suppliers, partners and competitors-backed with on-the-gorund-data. - In-depth company profiles - Segment level market shares - Strategy assessment and SWOT analysis - Product portfolio and pricing details - Identification and shortlisting of potential partners - Need analysis and unmet needs - Purchase and usage behavior - Partner/customer feedback and satisfaction Market Overview The Nigerian petrol station market continues to show strong dynamics even amidst evolving regulatory frameworks and shifting consumer behaviors. Key players such as TotalEnergies SE and the Nigerian National Petroleum Corporation (NNPC) are pivotal, leveraging their established infrastructure and extensive distribution networks to maintain significant market share. These companies benefit from economies of scale, which help in optimizing their revenue streams despite volatile petrol pricing in Nigeria. This scenario presents an attractive target for independent petroleum marketers seeking to carve out niche segments within the larger framework of the petrol station industry. With a diverse fuel distribution strategy, these marketers are focusing on localized products and services tailored to specific regions, thereby enhancing market competitiveness. Strategic Growth through Localized Expansion Companies like Sharon Group Nigeria and Oando Plc are pursuing strategic growth through targeted, localized expansion. The focus is on increasing petrol station growth in Nigeria by leveraging regional insights and consumer trends, thereby fueling their competitive edge in metropolitan and rural markets. This approach is particularly essential in addressing the varying fuel demands and preferences, notably across different tiers of Nigerian society and urban versus rural settings. By capitalizing on local competitive dynamics and streamlined distribution channels, these companies are achieving efficiencies that enhance their market value proposition. Regulatory Influence and Import Dynamics The downstream oil sector in Nigeria is experiencing significant shifts due to changing regulatory landscapes, impacting both domestic operations and international trade interactions. With fuel import regulations undergoing constant evaluation, businesses need to strategically align their operations to meet compliance standards while ensuring supply integrity. NNPC's role in regulating fuel supply chains in Nigeria is critical, influencing petrol station competition and impacting the strategic decisions of players like MRS Holdings Ltd and Almoner Petroleum and Gas Limited. Fuel Subsidies and Pricing Mechanisms The impact of fuel subsidies remains a perennial theme within the Nigeria petroleum sector analysis, with profound impacts on petrol pricing mechanisms and consumer behavior. Despite the challenges associated with subsidy adjustments, fuel pricing strategies are crucial for maintaining market equilibrium and driving industry sales. Considerations around these subsidies not only affect",
++      "extraction_error": null
++    },
++    {
++      "id": "D00013",
++      "title": "Top 10 Trusted Filling Stations in Nigeria (2026) - Nigerian ...",
++      "url": "https://nigerianqueries.com/filling-stations-in-nigeria",
++      "domain": "nigerianqueries.com",
++      "snippet": "Oct 6, 2026 · According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly.",
++      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "error": "No results found.",
+-      "retrieved_at": "2026-11-27T12:01:44.743019+00:00"
+-    },
+-    {
+-      "query": "Nigeria independent petrol station group 3 stations operator",
++      "retrieved_at": "2026-11-27T12:36:57.413831+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Top 10 Trusted Filling Stations in Nigeria (2026) According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly. With many popular petrol stations located on every major route in Nigeria, it can be daunting to know which of these filling stations in the country sell fuel at the original market price. These service stations can also be found in public places, particularly in urban areas. Because of its profitability, the oil and gas industry attracts many entrepreneurs. Based on where they are located in the country, several filling stations produce between ₦1 to ₦3 million per day. According to our analysis, starting a retail petrol station business in Nigeria today would cost around ₦70 million. Determining the right pumping station to refill your vehicle in Nigeria can be tough due to the large number of them. With fuel pump price sold at over ₦600 per litre, this information will assist you in determining which of Nigeria’s richest filling stations provide the best fuelling operations with this list of the country’s top fuel stations that are considered the best in the downstream sector. TOP 10 TRUSTED FILLING STATIONS IN NIGERIA (2026) The following are this year’s top rated renowned petrol filling stations in Nigeria’s downstream sector, in no particular order: OANDO FILLING STATION (NNPC) NNPC formerly (Oando) is a well-known Nigerian and one of Africa’s largest fuel stations. At least one Oando fueling station can be found in every Nigerian state. Oando has long been regarded as one of Nigeria’s greatest gas stations. Since its inception, Oando filling station has grown in popularity, with locations in all of the country’s major cities. Oando was previously known as ESSO, and it was founded in 1956. Oando’s significant stockholders include Adewale Tinubu and Omamofe Boyo. As a result, it is an independent oil and gas company. TOTAL FILLING STATION Total is without a doubt one of Nigeria’s wealthiest filling stations, with facilities in all 36 states. Total filling stations have been in operation in Nigeria for more than fifty years, with 600 stations presently in service across the country. The very first Total fueling station opened in Yaba, Lagos state, in 1956. Total aims to give high-quality products and excellent customer service. As a result, they are rendered MOBIL FILLING STATION Mobil is Nigeria’s third richest filling station, featuring a decent fuel meter. This is a well-known gas station and petrol station that may be found all throughout the country. ExxonMobil is a multinational firm that owns Mobil. In Nigeria’s South South states, such as Cross Rivers, Akwa Ibom, and Rivers, Mobil filling stations are more widespread. Other states where the stations can be found include Lagos, Imo, Delta, and others. CONOIL FILLING STATION Conoil has been operating independently in Nigeria for far more than 26 years. It was previously known as National Oil and Chemical Marketing Plc. The name was changed after Conpetro purchased the company in 2002. With headquarters in Victoria Island, Lagos State, the corporation is one of Nigeria’s largest oil and gas companies. Conoil filling stations sell gasoline, kerosene, diesel, aviation fuel, and low-pour fuel, among other things. NNPC FILLING STATION The lone government-owned service station on this list is the popular NNPC filling station. The Nigerian National Petroleum Commission (NNPC), which further administers the filling stations, is owned by the federal government. They have a higher obligation as more than merely a federal business to provide the best services to Nigerians. Even though it first began selling retail in 2000, NNPC has been around for a long time. Every state in Nigeria has a NNPC fueling station. There are 500 NNPC filling stations across the country. ADROVA FILLING STATION The Adrova fuel station was once home to Femi Otedola’s fabled Forte Oil, owned by millionaire Femi Otedola. Among other things, they sell PMS, diesel, aviation fuel, kerosene, and other lubricants. In Nigeria, there are over 450 Adrova filling stations located throughout the country. Filling stations operated by Adrova can be located in every state, and the corporation also has a significant presence in Ghana. PETROCAM FILLING STATION Petrocam filling stations are indeed very prevalent in Lagos. They can, however, be found in a few additional Nigerian states. Petrocam was established in 2004 and now has operations in Nigeria and other African countries. Petrocam filling stations sell gasoline, gasoline oil, kerosene, naphtha, lubricants, and greases. There are additional connections with energy firms in Europe and the Middle East. ZENON FILLING STATION Zenon, headquartered in Zenon, California, is a worldwide corporation. In Nigeria, the company’s regional headquarters are in Lagos, as are the majority of the company’s filling stations. The company was founded by Femi Otedola, who was formerly the chairman of Forte Oil. It is one of Nigeria’s leading filling stations, having been created in 2003. Zenon is a large firm that sells a variety of oil industry-related items. MRS FILLING STATION The MRS filling station is owned by MRS Holdings. It used to be known as Texaco, and before that, it was known as Chevron. The company, which was founded in 1969, is led by Patrice Albert and Marco Storari, among others. MRS has stores in all of Nigeria’s major cities. A number of high-profile enterprises receive fuel from the filling station. They also sell aircraft fuel and a wide range of lubricants. HEYDEN OIL FILLING STATION Heyden Petroleum Limited is also among the popular petrol filling stations in Nigeria that was incorporated as an independent Oil Trading Company in Nigeria and in the United Kingdom on December 30, 2001. They are involved actively in the downstream sector and Heyden filling stations can mostly be found in Lagos states and other southwestern parts of the country. CONCLUSION The following are the top 10 best filling stations in Nigeria. These are the recommended places to always make your vehicle refill. We hope that by knowing this information, you will be able to determine which fuel stations in the country provide the finest services.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00014",
++      "title": "Top 10 Best Filling Stations in Nigeria (2026) - Nigerian Queries",
++      "url": "https://nigerianqueries.com/best-filling-stations-in-nigeria",
++      "domain": "nigerianqueries.com",
++      "snippet": "Aug 24, 2026 · The company’s regional head office in Nigeria are in Lagos, and the most of the company’s filling stations are there as well. Femi Otedola, who was previously the chairman of Forte Oil, started the corporation.",
++      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+       "query_type": "ICP_DISCOVERY",
+       "segment_hint": "Petrol Station Networks",
+-      "error": "No results found.",
+-      "retrieved_at": "2026-11-27T12:01:47.563255+00:00"
+-    },
+-    {
+-      "query": "Nigeria supermarket chain multiple branches company locations",
++      "retrieved_at": "2026-11-27T12:36:57.413902+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Top 10 Best Filling Stations in Nigeria (2026) With the fuel subsidy removed, popular filling stations are found on each and every major highway in Nigeria. According to available data, there are over 7,500 registered filling stations in Nigeria located in various states of the federation with the number set to increase as new gas and petrol stations scamper for license to operate. These service stations can as well be located in streets, especially in urban areas. Many business individuals, go into the oil and gas industry because of its profitability. Many filling stations make close to ₦1 to ₦3 million per day, depending on the area in which they are located in the country. From our research, it would cost about ₦70 million to start a retail fuel station business in Nigeria today, including licensing and equipment purchase. This kind of business is normally meant for the wealthy. Because Nigeria has so many pumping stations, finding the perfect one to refuel your vehicle may be difficult under this new fuel subsidy removal regime. With this list of Nigeria’s top fuel stations that are regarded as the best, this info will assist you in determining which richest filling stations in the country provide the optimum operations. 10 BEST FILLING STATIONS IN NIGERIA In no particular order, the following are Nigeria’s highly rated popular petrol filling stations this 2026: OANDO FILLING STATION (now NNPC) Oando has been one of Nigeria’s best petrol stations before it was acquired by NNPC retail. The filling station has gained popularity since it establishment and their stations are found in all the major cities in the country. ESSO was the previous name for Oando, which was created in 1956. Adewale Tinubu and Omamofe Boyo are two of Oando’s major shareholders. As a result, it is a self-contained oil and gas corporation. Oando (Ocean and Oil Limited) is a well-known Nigerian fuel station and one of Africa’s biggest. Day after day, the firm produces over 43,000 barrels of oil. Every state in Nigeria has at least 50 Oando filling station. TOTAL FILLING STATION Total is unquestionably one of the richest filling stations in Nigeria, with locations in all 36 states. Total filling stations have already been in operation in Nigeria for over fifty years and currently operate 600 stations around the country. In 1956, the very first Total filling station was opened in Yaba, Lagos state. Total strives to provide high-quality products and high customer satisfaction. This renders them one of Nigeria’s greatest filling stations. In addition to the United States, Total has operations in more than 130 countries. MOBIL FILLING STATION Mobil filling station is ranked as the third best richest filling stations in Nigeria with good fuel meter. This is a well-known petrol and gas station that sticks out across the country. Mobil is a division of ExxonMobil, a multinational corporation. They are active in Africa, Asia Pacific, Central America, the Caribbean, Europe, North America, and South America. Mobil filling stations are more common in Nigeria’s South South states, such as Cross Rivers, Akwa Ibom, and Rivers. Mobil filling stations can also be found in other states such as Lagos, Imo, Delta, and others. CONOIL FILLING STATION For much more than 26 years, Conoil has operated autonomously in Nigeria. National Oil and Chemical Marketing Plc was its previous name. As Conpetro bought the company in 2002, the name was altered. The corporation is one of Nigeria’s biggest oil and gas companies, with headquarters in Victoria Island, Lagos State. Conoil filling stations sells gasoline and kerosene, as well as diesel, aviation fuel, and low-pour fuel. Multiple accomplishments have been reached by the company since it began operations in Nigeria. NNPC FILLING STATION The popular NNPC filling station is the only government owned service station in this list. The federal government owns the Nigerian National Petroleum Commission (NNPC), which also operates the filling stations. As more than just a federal corporation, they have a greater responsibility to give the greatest services to Nigerian residents. NNPC has been here for a lengthy moment, although it only started selling retail in 2000. In Abuja and Lagos, the first NNPC fueling stations were established. In Nigeria, there is a NNPC filling station in every state. In total, 500 NNPC filling stations may be found throughout the country. NNPC sells a variety of products, including gasoline, diesel, kerosene, cooking gas, and fuel oil. ADROVA FILLING STATION The Adrova service station was originally home to billionaire Femi Otedola’s famed Forte Oil. As a result, the offices of the company are in Lagos. They sell PMS, diesel, aviation fuel, kerosene, and various lubricants, among other things. In Nigeria, there are approximately 450 Adrova filling stations spread across the country. Adrova filling stations can be found in every state, and the company also has a major presence in Ghana. Their main fuel reservoirs are in Lagos’ Apapa and Rivers State’s Onne. PETROCAM FILLING STATION In Lagos, Petrocam filling stations are very common. However, they can also be found in certain other Nigerian states. Petrocam was founded in 2004 and currently operates in Nigeria as well as other African countries. Gasoline, Gasoil, Kerosene, Naphtha, Lubricants, and Greases can all be purchased at a Petrocam filling station. Affiliations with oil companies in Europe and the Middle East are also in place. MRS FILLING STATION MRS Holdings owns the MRS filling station. It was previously known as Texaco, and prior to that, it was recognized as Chevron. Patrice Albert and Marco Storari, among others, are in charge of the company, which was created in 1969. MRS has retail locations in Nigeria’s main cities. The filling station also provides fuel to a number of high-profile businesses. They likewise offer aviation fuel and a variety of lubricants. RAINOIL LIMITED FILLING STATION In Nigeria’s oil and gas business, Rainoil is a well-known company. The company has been in existence since the early 90s, and commenced business as a petroleum products marketing company in March 1997. Rainoil Limited is a well integrated downstream company and a leading player in the Nigerian oil and gas industry. The Rainoil Group is made up of business operations that cuts across the downstream value chain. This ranges from retail sales, bulk storage, logistics and shipping petroleum product storage, distribut",
++      "extraction_error": null
++    },
++    {
++      "id": "D00015",
++      "title": "BONGAS Global Synergy Limited | Energy Solutions Nigeria",
++      "url": "https://bongasynergy.com",
++      "domain": "bongasynergy.com",
++      "snippet": "BONGAS Global Synergy Limited is Nigeria's premier indigenous energy company delivering comprehensive oil and gas solutions across the downstream value chain. NMDPRA-certified operations, nationwide coverage across all 6 geopolitical zones, and commitment to excellence since 2015. Specializing in fuel distribution, haulage & logistics, supply & trading, and retail station operations.",
++      "search_query": "Nigeria petrol station network operator multiple filling stations company",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "Petrol Station Networks",
++      "retrieved_at": "2026-11-27T12:36:57.413971+00:00",
++      "evidence_type": "SEARCH_SNIPPET_ONLY",
++      "content": "BONGAS Global Synergy Limited is Nigeria's premier indigenous energy company delivering comprehensive oil and gas solutions across the downstream value chain. NMDPRA-certified operations, nationwide coverage across all 6 geopolitical zones, and commitment to excellence since 2015. Specializing in fuel distribution, haulage & logistics, supply & trading, and retail station operations.",
++      "extraction_error": "Download succeeded, but Trafilatura could not extract meaningful text."
++    },
++    {
++      "id": "D00016",
++      "title": "Nigeria Petrol Station Market - Size, Share & Industry Analysis",
++      "url": "https://mordorintelligence.com/industry-reports/nigeria-petrol-station-market",
++      "domain": "mordorintelligence.com",
++      "snippet": "Aug 4, 2026 · Operators that secure long-term supply contracts with domestic refiners, embed retail technology, and prioritize underserved highway and northern corridors are positioned to outperform within the Nigeria petrol station market.",
++      "search_query": "Nigeria petrol station network operator multiple filling stations company",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "Petrol Station Networks",
++      "retrieved_at": "2026-11-27T12:36:57.414023+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "Nigeria Petrol Station Market Analysis by Mordor Intelligence The Nigeria Petrol Station Market size is expected to increase from USD 20.88 billion in 2025 to USD 21.87 billion in 2026 and reach USD 28.17 billion by 2031, growing at a CAGR of 5.19% over 2026-2031. Deregulated pump prices, the September 2024 start-up of the 650,000 bpd Dangote Refinery, and expanding multi-fuel infrastructure underpin the growth trajectory of the Nigeria petrol station market.[1] Capital is flowing toward compressed natural gas (CNG) and liquefied petroleum gas (LPG) dispensing, digital payments, and food-service co-location as operators defend margins in the post-subsidy era. FX-driven cost volatility, urban e-mobility adoption, and policy uncertainty around fuel tariffs temper momentum yet have accelerated portfolio diversification. Operators that secure long-term supply contracts with domestic refiners, embed retail technology, and prioritize underserved highway and northern corridors are positioned to outperform within the Nigeria petrol station market. Key Report Takeaways - By fuel type, gasoline led with 65.1% of the Nigeria petrol station market share in 2025; LPG/CNG installations are forecast to expand at a 23.8% CAGR through 2031. - By service offering, fuel-only formats accounted for 50.5% of the Nigeria petrol station market size in 2025, while multi-energy hubs are advancing at a 26.2% CAGR to 2031. - By station format, traditional full-service outlets held 63.3% of the Nigeria petrol station market share in 2025; highway service plazas are projected to grow at a 7.5% CAGR between 2026 and 2031. - By end-user, retail consumers represented 59.7% of the Nigeria petrol station market size in 2025, and transport-logistics fleets are expanding at a 6.9% CAGR over the forecast period. Note: Market size and forecast figures in this report are generated using Mordor Intelligence’s proprietary estimation framework, updated with the latest available data and insights as of 2026. Nigeria Petrol Station Market Trends and Insights Drivers Impact Analysis* | Drivers Impact Analysis of Nigeria Petrol Station Market | | | | |---|---|---|---| | Driver | (~) % Impact on CAGR Forecast | Geographic Relevance | Impact Timeline | |---|---|---|---| | Rising vehicle ownership & middle-class growth | +1.2% | Lagos, Abuja, Port Harcourt | Medium term (2-4 years) | | Fuel-price deregulation attracting private capital | +1.5% | National | Short term (≤ 2 years) | | Expansion of road infrastructure | +0.8% | Lagos-Ibadan, Abuja-Kaduna, Niger Delta | Long term (≥ 4 years) | | Co-location with QSR & fintech services boosts non-fuel revenue | +0.6% | Lagos, Abuja, Kano, Port Harcourt | Medium term (2-4 years) | | National Gas Expansion Programme driving LPG/CNG pumps | +1.8% | Lagos, Abuja, nationwide depots | Short term (≤ 2 years) | | Modular refineries ensuring localized supply | +0.5% | Imo, Edo, Rivers | Long term (≥ 4 years) | | Source: Mordor Intelligence | | | | Rising Vehicle Ownership & Middle-Class Growth Nigeria’s registered vehicle fleet exceeded 11.6 million units in 2024, yet per-capita ownership sits below 60 vehicles per 1,000 people, indicating headroom for expansion as consumer credit and disposable income rise. Household final-consumption expenditure grew 3.8% year-on-year in Q3 2024, supporting personal-mobility spending even with inflation near 30%.[2] Lagos captures roughly 25% of national vehicle registrations, but tier-2 cities such as Ibadan, Benin City, and Kaduna offer higher growth potential due to lower station density and improving road networks. Operators focusing on land-banking in these secondary metros within the Nigeria petrol station market can secure favorable urban-planning approvals before land values adjust upward. As financing models mature, motorization in northern states is expected to converge with southern levels, broadening the addressable base for the Nigeria petrol station market. Fuel-Price Deregulation Attracting Private Capital The May 2023 subsidy removal eliminated an NGN 4 trillion annual fiscal burden and allowed pump prices to float with Brent and naira exchange rates, enabling transparent margins for the first time in decades. Pension funds and private equity subsequently financed roll-outs and acquisitions, exemplified by NNPC Retail’s December 2024 purchase of 380 Oando outlets that lifted its network above 1,000 stations. Dangote Refinery’s December 2025 move into direct retail at NGN 739 per liter undercut import parity by roughly 8%, forcing legacy importers to cede share. The October 2025 introduction of a 15% refined-product tariff highlighted regulatory volatility, yet operators are hedging risk through long-term offtake agreements with domestic refiners. Rapid capital deployment positions integrated players to capture volume and non-fuel spend within the Nigeria petrol station market. Expansion of Road Infrastructure Completion of the 127 km Lagos-Ibadan Expressway and Abuja-Kaduna upgrades reduced travel times by up to 40% and created demand for highway plazas offering fuel, food, parking, and EV charging. Service plazas can command margins 30% higher than standalone pumps by monetizing captive traffic and diversified revenue streams. The Second Niger Bridge has likewise spurred station development in Anambra and Delta, capitalizing on freight traffic doubling between Lagos and the east. Build-operate-transfer concessions approved by the Infrastructure Concession Regulatory Commission allow 25-year tenures, improving bankability for green-field highway assets. Operators that align site selection with toll-plaza locations and weigh-station nodes gain throughput advantages that reinforce the Nigeria petrol station market footprint. Co-Location with QSR & Fintech Services Boosts Non-Fuel Revenue TotalEnergies Marketing Nigeria’s integration of Café Bonjour, KFC, and Chicken Republic across 577 stations lifted food-service income to as much as 20% of site revenue in 2025. Digital payments, led by Flutterwave and Paystack, captured 43% of transactions, reducing cash-handling losses and enabling loyalty analytics. Non-fuel services carry gross margins of 20-25%, compared with 8-12% for fuel, cushioning stations against wholesale-price swings. Urban sites with daily throughput above 500 vehicles justify the capital intensity of kitchens and fintech kiosks, while rural outlets remain fuel-centric. The Nigeria petrol station industry increasingly treats f",
++      "extraction_error": null
++    },
++    {
++      "id": "D00017",
++      "title": "Station Locator – NIPCO PLC",
++      "url": "http://nipcoplc.com/station-locator.html",
++      "domain": "nipcoplc.com",
++      "snippet": "Find NIPCO fuel stations and LPG outlets near you across Nigeria. Search by state or product type.",
++      "search_query": "Nigeria fuel retail company station locations official website",
++      "query_type": "ICP_DISCOVERY",
++      "segment_hint": "Petrol Station Networks",
++      "retrieved_at": "2026-11-27T12:36:59.811646+00:00",
++      "evidence_type": "FULL_PAGE_EXTRACTION",
++      "content": "430+ Retail Stations 27 States Covered 24/7 Operations 3 Product Types Station Finder Locate a NIPCO Outlet Near You Find your nearest NIPCO fuel station or LPG outlet. Filter by state or product type and get directions in one click. Fuel Station LPG Outlet Fuel + LPG Join our growing retail network. Get in touch with our dealership team to learn about franchise and dealership opportunities across Nigeria.",
++      "extraction_error": null
++    },
++    {
++      "id": "D00018",
++      "title": "Station Finder - TotalEnergies Marketing Nigeria",
++      "url": "https://services.totalenergies.ng/find-us",
++      "domain": "services.totalenergies.ng",
++      "snippet": "Discover Total in Nigeria Service Stations to purchase fuel, diesel, lubricants and other energy products. You can also service your car at Total Quartz Auto Se.",
+... diff truncated ...
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:50:33+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 49,697 bytes
+- **SHA-256:** `3c3a972ea8a73fed16f01fcc36fdf65c96e5d3e79ef2018b799b16a85dd503a3`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T13:50:45+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 49,697 bytes
+- **SHA-256:** `3c3a972ea8a73fed16f01fcc36fdf65c96e5d3e79ef2018b799b16a85dd503a3`
+
+
+## File Moved
+
+- **Detected:** 2026-11-27T13:52:58+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 11,187 bytes
+- **SHA-256:** `a387e7828f77cebbae455c060223761c8e9e5273f553556cef6b58bb0c012f3d`
+- **Previous path:** `account-discovery/discovery_queries.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
+ {
+-  "generated_at": "2026-11-27T12:36:30.719084+00:00",
++  "generated_at": "2026-11-27T12:52:58.171521+00:00",
+   "approved_segments": {
+     "FMCG Distributors": {
+       "priority": "Primary",
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:18:49+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 26,746 bytes
+- **SHA-256:** `8aeb07bb10bc0c47073c148f283512c5a79643bb20ffa678510525c20a2a928c`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,200 +1,136 @@
+-
+ #!/usr/bin/env python3
+-"""
+-Moniepoint GTM Systems OS: account discovery and Clay export.
+-
+-Run from the project root:
+-    python tools/discover_accounts.py
+-
+-Optional:
+-    python tools/discover_accounts.py --max-results 5 --max-companies 150
+-    python tools/discover_accounts.py --skip-gemini
+-    python tools/discover_accounts.py --export-only
+-
+-Environment:
+-    GEMINI_API_KEY=...
+-    Optional: GEMINI_MODEL=gemini-3.1-flash-lite
+-
+-The script deliberately separates:
+-  1. web discovery,
+-  2. source extraction,
+-  3. candidate extraction,
+-  4. deterministic ICP qualification,
+-  5. signal assessment,
+-  6. Clay export and human review.
+-
+-Gemini may extract candidate facts from supplied evidence. It cannot invent
+-source URLs or override deterministic qualification rules. Unknown evidence
+-stays unknown and is routed to Research Required / Needs Research.
+-"""
++"""Discover Nigerian ICP-qualified companies and export account records to CSV."""
+ 
+ from __future__ import annotations
+ 
+-import argparse
+ import csv
+-import hashlib
+ import json
+ import os
+ import re
+-import sys
+ import time
+-from collections import defaultdict
+-from datetime import datetime, timezone
++import logging
++
+ from pathlib import Path
++from urllib.parse import urlparse
+ from typing import Any
+-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+ 
+ from dotenv import load_dotenv
+-from ddgs import DDGS
+-from trafilatura import fetch_url, extract
+-from trafilatura.settings import DEFAULT_CONFIG
+-
+-try:
+-    from google import genai
+-except ImportError:
+-    genai = None
+-
+-
+-# ---------------------------------------------------------------------------
+-# Configuration
+-# ---------------------------------------------------------------------------
+-
+-load_dotenv()
+-
+-ROOT = Path.cwd()
+-DISCOVERY_DIR = ROOT / "account-discovery"
+-EXPORT_DIR = ROOT / "exports"
+-WORK_LOG_DIR = ROOT / "work-log"
+-
+-DISCOVERY_QUERIES_PATH = DISCOVERY_DIR / "discovery_queries.json"
+-DISCOVERED_PATH = DISCOVERY_DIR / "discovered_companies.json"
+-VERIFIED_PATH = DISCOVERY_DIR / "verified_companies.json"
+-REJECTED_PATH = DISCOVERY_DIR / "rejected_companies.json"
+-EVIDENCE_PATH = DISCOVERY_DIR / "evidence_register.json"
+-CSV_PATH = EXPORT_DIR / "clay_accounts.csv"
+-
+-MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+-REQUEST_TIMEOUT = 20
+-TRAFILATURA_CONFIG = DEFAULT_CONFIG
+-TRAFILATURA_CONFIG.set("DEFAULT", "DOWNLOAD_TIMEOUT", str(REQUEST_TIMEOUT))
+-
+-MAX_PAGE_CHARS = 6500
+-MAX_TOTAL_PROMPT_CHARS = 105000
+-MAX_RESULTS_PER_QUERY_DEFAULT = 5
+-MAX_COMPANIES_DEFAULT = 150
+-PAUSE_BETWEEN_REQUESTS = 0.25
+-
+-# Search reliability controls.
+-SEARCH_MAX_ATTEMPTS = 3
+-SEARCH_RETRY_BASE_DELAY = 2
+-SEARCH_RETRY_MAX_DELAY = 8
++from duckduckgo_search import DDGS
++import trafilatura
++from google import genai
++
++
++# project configuration
++
++SCRIPT_DIR = Path(__file__).resolve().parent
++
++PROJECT_ROOT = (
++    SCRIPT_DIR.parent
++    if SCRIPT_DIR.name == "tools"
++    else SCRIPT_DIR
++)
++
++load_dotenv(PROJECT_ROOT / ".env")
++
++ICP_FILE = PROJECT_ROOT / "icp" / "icp.md"
++SIGNALS_FILE = PROJECT_ROOT / "icp" / "signals.md"
++
++PERSONAS_FILE = PROJECT_ROOT / "personas.md"
++if not PERSONAS_FILE.exists():
++    PERSONAS_FILE = PROJECT_ROOT / "icp" / "personas.md"
++
++WORKFLOW_FILE = PROJECT_ROOT / "workflow.md"
++
++OUTPUT_DIR = PROJECT_ROOT / "research" / "accounts"
++OUTPUT_FILE = OUTPUT_DIR / "discovered_accounts.csv"
++
++GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
++GEMINI_MODEL = "gemini-3.1-flash-lite"
++
++MAX_RESULTS_PER_QUERY = 8
++MAX_PAGES_TO_FETCH = 180
++MAX_PAGE_CHARS = 9000
++MAX_BATCH_SIZE = 8
++SEARCH_DELAY_SECONDS = 1.0
++
++COUNTRY = "Nigeria"
++
++logging.basicConfig(
++    level=logging.INFO,
++    format="%(asctime)s | %(levelname)s | %(message)s",
++)
++
++logger = logging.getLogger("discover_accounts")
++
++
++# approved segments and discovery queries
+ 
+ SEGMENTS = {
+-    "FMCG Distributors": {
++    "FMCG Distributors & Wholesalers": {
+         "priority": "Primary",
+-        "slug": "fmcg_distributors",
+         "queries": [
+-            'Nigeria FMCG distributor company depots warehouses distribution network',
+-            'Nigeria food beverage consumer goods distributor regional depots company',
+-            'Nigeria FMCG wholesale distributor company official website',
++            "Nigeria FMCG distributor multiple depots warehouse distribution company",
++            "Nigeria FMCG distributor finance manager treasury accountant vacancy",
++            "Nigeria FMCG distributor warehouse expansion new depot distribution",
++            "Nigeria food beverage distributor trade receivables wholesale Nigeria",
+         ],
+-        "mandatory": "Evidence of a real distribution operation with multiple depots or significant warehousing AND evidence of trade receivables, retailer/dealer credit, or B2B collections.",
+     },
+     "Petrol Station Networks": {
+         "priority": "Primary",
+-        "slug": "petrol_station_networks",
+         "queries": [
+-            'Nigeria petrol station network operator multiple filling stations company',
+-            'Nigeria fuel retail company station locations official website',
+-            'Nigeria independent petrol station group 3 stations operator',
++            "Nigeria petrol station network multiple filling stations company",
++            "Nigeria fuel retail company new filling station openings expansion",
++            "Nigeria petrol station company finance manager treasury vacancy",
++            "Nigeria petroleum marketing company station network operations",
+         ],
+-        "mandatory": "Evidence of at least three operating stations AND evidence relevant to daily cash/POS reconciliation or centralised collection/financial control.",
+     },
+-    "Retail Chains / Supermarkets": {
++    "Retail Chains & Supermarkets": {
+         "priority": "Primary",
+-        "slug": "retail_chains_supermarkets",
+         "queries": [
+-            'Nigeria supermarket chain multiple branches company locations',
+-            'Nigeria grocery retail chain supermarket outlets official website',
+-            'Nigeria retail supermarket group branch locations',
++            "Nigeria supermarket chain multiple outlets retail company",
++            "Nigeria supermarket retail chain expansion new branches",
++            "Nigeria supermarket finance manager accountant treasury vacancy",
++            "Nigeria retail chain store openings expansion Nigeria",
+         ],
+-        "mandatory": "Verifiable evidence that the same operating business runs more than one retail location.",
+     },
+-    "QSR Groups": {
++    "Quick-Service Restaurant Groups": {
+         "priority": "Secondary",
+-        "slug": "qsr_groups",
+         "queries": [
+-            'Nigeria quick service restaurant group multiple outlets locations',
+-            'Nigeria fast food chain restaurant branches official website',
+-            'Nigeria restaurant group multi outlet expansion company',
++            "Nigeria quick service restaurant group multiple outlets",
++            "Nigeria restaurant chain new outlets expansion",
++            "Nigeria restaurant group finance manager accountant vacancy",
+         ],
+-        "mandatory": "Evidence of a multi-outlet QSR / restaurant group, not a single independent restaurant.",
+     },
+     "Pharmacy Chains": {
+         "priority": "Secondary",
+-        "slug": "pharmacy_chains",
+         "queries": [
+-            'Nigeria pharmacy chain multiple branches locations company',
+-            'Nigeria retail pharmacy group stores official website',
+-            'Nigeria pharmacy network branches operator',
++            "Nigeria pharmacy chain multiple branches retail pharmacy",
++            "Nigeria pharmacy company new branches expansion",
++            "Nigeria pharmacy chain finance manager accountant vacancy",
+         ],
+-        "mandatory": "Evidence of a pharmacy operating group with multiple branches or locations.",
+     },
+-    "Logistics / Haulage": {
++    "Logistics & Haulage": {
+         "priority": "Emerging",
+-        "slug": "logistics_haulage",
+         "queries": [
+-            'Nigeria haulage company fleet logistics distribution services',
+-            'Nigeria logistics company fleet depots operations official website',
+-            'Nigeria FMCG haulage transport company fleet',
++            "Nigeria logistics company fleet haulage distribution operations",
++            "Nigeria haulage company fleet expansion new contracts",
++            "Nigeria logistics company finance manager treasury vacancy",
+         ],
+-        "mandatory": "Evidence of an operating logistics/haulage business with a meaningful fleet, depot network, or recurring commercial distribution contracts.",
+     },
+-    "Specialised Healthcare / Diagnostic Networks": {
++    "Healthcare & Diagnostic Networks": {
+         "priority": "Emerging",
+-        "slug": "specialised_healthcare_diagnostics",
+         "queries": [
+-            'Nigeria diagnostic centre network multiple locations company',
+-            'Nigeria private diagnostics group laboratory branches locations',
+-            'Nigeria specialised healthcare provider multi centre network',
++            "Nigeria private diagnostic centre network multiple locations",
++            "Nigeria private healthcare group new diagnostic centres expansion",
++            "Nigeria diagnostic network finance manager accountant vacancy",
+         ],
+-        "mandatory": "Evidence of an operating specialised healthcare or diagnostic provider with multiple centres/locations or a demonstrably structured network.",
+     },
+ }
+ 
+-# The two automation-priority signals selected in signals.md.
+-SIGNAL_QUERIES = {
+-    "FINANCE_RECRUITMENT": [
+-        'Nigeria company "Finance Manager" vacancy FMCG distributor',
+-        'Nigeria company "Financial Controller" vacancy supermarket retail chain',
+-        'Nigeria company "Treasury Manager" vacancy logistics company',
+-        'Nigeria company finance recruitment petrol station network',
+-        'Nigeria company finance manager hiring pharmacy chain restaurant group',
+-    ],
+-    "MULTI_BRANCH_EXPANSION": [
+-        'Nigeria company new supermarket branches expansion 2025 2026',
+-        'Nigeria petrol station operator new stations commissioned 2025 2026',
+-        'Nigeria FMCG distributor new warehouse depot expansion 2025 2026',
+-        'Nigeria QSR restaurant chain new outlets expansion 2025 2026',
+-        'Nigeria pharmacy chain new branches expansion 2025 2026',
+-        'Nigeria diagnostic centre network new centres expansion 2025 2026',
+-        'Nigeria logistics haulage company fleet depot expansion 2025 2026',
+-    ],
+-}
+-
+-# Segment-specific signals retained as supplementary evidence, not substitutes
+-# for the two selected automated signals.
+-SEGMENT_SIGNAL_TERMS = {
+-    "FMCG Distributors": ["warehouse", "warehousing", "depot", "distribution agreement", "trade receivable"],
+-    "Petrol Station Networks": ["station commissioned", "new station", "CNG", "non-fuel retail"],
+-    "Retail Chains / Supermarkets": ["new branch", "new store", "new outlet", "finance controller"],
+-    "QSR Groups": ["new outlet", "new restaurant", "centralised POS", "centralized POS"],
+-    "Pharmacy Chains": ["acquisition", "new pharmacy", "new branch", "reconciliation"],
+-    "Logistics / Haulage": ["fleet expansion", "new fleet", "haulage contract", "new depot"],
+-    "Specialised Healthcare / Diagnostic Networks": ["new diagnostic centre", "new laboratory", "billing platform", "new centre"],
+-}
+-
+-CLAY_COLUMNS = [
++
++# clay csv schema
++
++CSV_COLUMNS = [
+     "Company Name",
+     "Company Domain",
+     "Company Website",
+@@ -225,1008 +161,887 @@
+     "Human Review Status",
+ ]
+ 
+-ALLOWED_SEGMENTS = set(SEGMENTS)
+-TRACKING_PARAMS = {
+-    "utm_source", "utm_medium", "utm_campaign", "utm_term",
+-    "utm_content", "fbclid", "gclid", "mc_cid", "mc_eid",
+-}
+-
+-# ---------------------------------------------------------------------------
+... diff truncated ...
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:18:51+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 26,746 bytes
+- **SHA-256:** `8aeb07bb10bc0c47073c148f283512c5a79643bb20ffa678510525c20a2a928c`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:26:23+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 25,340 bytes
+- **SHA-256:** `c011c09ba1ff9a52a58cb6fc1f308d21f7adbd485903ec097445a3542eca5a89`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
++
+ #!/usr/bin/env python3
+-"""Discover Nigerian ICP-qualified companies and export account records to CSV."""
+ 
+ from __future__ import annotations
+ 
+@@ -23,23 +23,15 @@
+ # project configuration
+ 
+ SCRIPT_DIR = Path(__file__).resolve().parent
+-
+-PROJECT_ROOT = (
+-    SCRIPT_DIR.parent
+-    if SCRIPT_DIR.name == "tools"
+-    else SCRIPT_DIR
+-)
++PROJECT_ROOT = SCRIPT_DIR.parent
+ 
+ load_dotenv(PROJECT_ROOT / ".env")
+ 
+ ICP_FILE = PROJECT_ROOT / "icp" / "icp.md"
+ SIGNALS_FILE = PROJECT_ROOT / "icp" / "signals.md"
+-
+-PERSONAS_FILE = PROJECT_ROOT / "personas.md"
+-if not PERSONAS_FILE.exists():
+-    PERSONAS_FILE = PROJECT_ROOT / "icp" / "personas.md"
+-
++PERSONAS_FILE = PROJECT_ROOT / "knowledge-base" / "playbooks" / "personas.md"
+ WORKFLOW_FILE = PROJECT_ROOT / "workflow.md"
++DISCOVERY_QUERIES_FILE = PROJECT_ROOT / "account-discovery" / "discovery_queries.json"
+ 
+ OUTPUT_DIR = PROJECT_ROOT / "research" / "accounts"
+ OUTPUT_FILE = OUTPUT_DIR / "discovered_accounts.csv"
+@@ -63,69 +55,75 @@
+ logger = logging.getLogger("discover_accounts")
+ 
+ 
+-# approved segments and discovery queries
+-
+-SEGMENTS = {
+-    "FMCG Distributors & Wholesalers": {
+-        "priority": "Primary",
+-        "queries": [
+-            "Nigeria FMCG distributor multiple depots warehouse distribution company",
+-            "Nigeria FMCG distributor finance manager treasury accountant vacancy",
+-            "Nigeria FMCG distributor warehouse expansion new depot distribution",
+-            "Nigeria food beverage distributor trade receivables wholesale Nigeria",
+-        ],
+-    },
+-    "Petrol Station Networks": {
+-        "priority": "Primary",
+-        "queries": [
+-            "Nigeria petrol station network multiple filling stations company",
+-            "Nigeria fuel retail company new filling station openings expansion",
+-            "Nigeria petrol station company finance manager treasury vacancy",
+-            "Nigeria petroleum marketing company station network operations",
+-        ],
+-    },
+-    "Retail Chains & Supermarkets": {
+-        "priority": "Primary",
+-        "queries": [
+-            "Nigeria supermarket chain multiple outlets retail company",
+-            "Nigeria supermarket retail chain expansion new branches",
+-            "Nigeria supermarket finance manager accountant treasury vacancy",
+-            "Nigeria retail chain store openings expansion Nigeria",
+-        ],
+-    },
+-    "Quick-Service Restaurant Groups": {
+-        "priority": "Secondary",
+-        "queries": [
+-            "Nigeria quick service restaurant group multiple outlets",
+-            "Nigeria restaurant chain new outlets expansion",
+-            "Nigeria restaurant group finance manager accountant vacancy",
+-        ],
+-    },
+-    "Pharmacy Chains": {
+-        "priority": "Secondary",
+-        "queries": [
+-            "Nigeria pharmacy chain multiple branches retail pharmacy",
+-            "Nigeria pharmacy company new branches expansion",
+-            "Nigeria pharmacy chain finance manager accountant vacancy",
+-        ],
+-    },
+-    "Logistics & Haulage": {
+-        "priority": "Emerging",
+-        "queries": [
+-            "Nigeria logistics company fleet haulage distribution operations",
+-            "Nigeria haulage company fleet expansion new contracts",
+-            "Nigeria logistics company finance manager treasury vacancy",
+-        ],
+-    },
+-    "Healthcare & Diagnostic Networks": {
+-        "priority": "Emerging",
+-        "queries": [
+-            "Nigeria private diagnostic centre network multiple locations",
+-            "Nigeria private healthcare group new diagnostic centres expansion",
+-            "Nigeria diagnostic network finance manager accountant vacancy",
+-        ],
+-    },
+-}
++# load discovery configuration
++
++def read_document(path: Path) -> str:
++    if not path.is_file():
++        raise FileNotFoundError(f"Required project document not found: {path}")
++
++    return path.read_text(encoding="utf-8")
++
++
++def load_discovery_queries() -> dict[str, dict[str, Any]]:
++    raw = json.loads(read_document(DISCOVERY_QUERIES_FILE))
++
++    if isinstance(raw, dict) and "segments" in raw:
++        raw = raw["segments"]
++
++    if not isinstance(raw, dict):
++        raise ValueError(
++            "discovery_queries.json must contain a segment dictionary "
++            "or an object with a 'segments' dictionary."
++        )
++
++    segments = {}
++
++    for segment_name, config in raw.items():
++        if isinstance(config, list):
++            queries = config
++            priority = ""
++        elif isinstance(config, dict):
++            queries = config.get("queries", [])
++            priority = config.get("priority", "")
++        else:
++            logger.warning("Skipping invalid segment configuration: %s", segment_name)
++            continue
++
++        if not isinstance(queries, list):
++            logger.warning("Skipping segment with invalid queries: %s", segment_name)
++            continue
++
++        cleaned_queries = [
++            str(query).strip()
++            for query in queries
++            if isinstance(query, str) and query.strip()
++        ]
++
++        if cleaned_queries:
++            segments[segment_name] = {
++                "priority": priority,
++                "queries": cleaned_queries,
++            }
++
++    if not segments:
++        raise ValueError("No valid discovery queries found in discovery_queries.json.")
++
++    return segments
++
++
++def load_project_context() -> dict[str, str]:
++    documents = {
++        "ICP": read_document(ICP_FILE),
++        "SIGNALS": read_document(SIGNALS_FILE),
++        "PERSONAS": read_document(PERSONAS_FILE),
++        "WORKFLOW": read_document(WORKFLOW_FILE),
++    }
++
++    logger.info("Loaded ICP, signals, personas and workflow documents.")
++    return documents
++
++
++SEGMENTS = load_discovery_queries()
+ 
+ 
+ # clay csv schema
+@@ -162,30 +160,6 @@
+ ]
+ 
+ 
+-# load project documents
+-
+-def read_document(path: Path) -> str:
+-    if not path.exists():
+-        raise FileNotFoundError(
+-            f"Required project document not found: {path}"
+-        )
+-
+-    return path.read_text(encoding="utf-8")
+-
+-
+-def load_project_context() -> dict[str, str]:
+-    documents = {
+-        "ICP": read_document(ICP_FILE),
+-        "SIGNALS": read_document(SIGNALS_FILE),
+-        "PERSONAS": read_document(PERSONAS_FILE),
+-        "WORKFLOW": read_document(WORKFLOW_FILE),
+-    }
+-
+-    logger.info("Loaded approved ICP, signals, personas and workflow.")
+-
+-    return documents
+-
+-
+ # web search
+ 
+ def search_web(query: str) -> list[dict[str, str]]:
+@@ -230,11 +204,9 @@
+     completed = 0
+ 
+     for segment_name, segment in SEGMENTS.items():
+-
+         logger.info("Searching segment: %s", segment_name)
+ 
+         for query in segment["queries"]:
+-
+             completed += 1
+ 
+             logger.info(
+@@ -247,22 +219,20 @@
+             results = search_web(query)
+ 
+             for result in results:
+-
+                 url = result["url"].strip()
+ 
+                 if url not in collected:
+                     result["discovered_segment"] = segment_name
+                     collected[url] = result
+ 
++                elif segment_name not in collected[url].get("discovered_segments", []):
++                    collected[url].setdefault("discovered_segments", []).append(segment_name)
++
+             time.sleep(SEARCH_DELAY_SECONDS)
+ 
+     sources = list(collected.values())
+ 
+-    logger.info(
+-        "Collected %s unique search-result URLs.",
+-        len(sources),
+-    )
+-
++    logger.info("Collected %s unique search-result URLs.", len(sources))
+     return sources
+ 
+ 
+@@ -302,7 +272,6 @@
+         sources[:MAX_PAGES_TO_FETCH],
+         start=1,
+     ):
+-
+         logger.info(
+             "Extracting webpage %s/%s: %s",
+             index,
+@@ -320,11 +289,7 @@
+             "content": content,
+         })
+ 
+-    logger.info(
+-        "Successfully extracted %s webpages.",
+-        len(enriched),
+-    )
+-
++    logger.info("Successfully extracted %s webpages.", len(enriched))
+     return enriched
+ 
+ 
+@@ -333,8 +298,7 @@
+ def create_gemini_client():
+     if not GEMINI_API_KEY:
+         raise EnvironmentError(
+-            "GEMINI_API_KEY was not found. "
+-            "Check your project .env file."
++            "GEMINI_API_KEY was not found. Check the project .env file."
+         )
+ 
+     return genai.Client(api_key=GEMINI_API_KEY)
+@@ -356,7 +320,6 @@
+         return json.loads(cleaned)
+ 
+     except json.JSONDecodeError:
+-
+         match = re.search(
+             r"\{.*\}|\[.*\]",
+             cleaned,
+@@ -405,14 +368,15 @@
+             "url": source["url"],
+             "search_snippet": source["snippet"],
+             "discovered_segment": source["discovered_segment"],
++            "discovered_segments": source.get("discovered_segments", []),
+             "webpage_content": source["content"],
+         })
+ 
+     return f"""
+ You are conducting evidence-led Nigerian B2B account discovery.
+ 
+-Your task is to identify real operating companies from the supplied
+-public sources and assess them against the approved project documents.
++Identify real Nigerian operating companies from the supplied public sources.
++Assess them strictly against the authoritative project documents below.
+ 
+... diff truncated ...
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:26:25+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 25,340 bytes
+- **SHA-256:** `c011c09ba1ff9a52a58cb6fc1f308d21f7adbd485903ec097445a3542eca5a89`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:26:27+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 25,340 bytes
+- **SHA-256:** `c011c09ba1ff9a52a58cb6fc1f308d21f7adbd485903ec097445a3542eca5a89`
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:28:37+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 27,129 bytes
+- **SHA-256:** `15add9c5991efe42c06341133cd14e22b2f8e83143d789cff74eb3ec88446e81`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,4 +1,3 @@
+-
+ #!/usr/bin/env python3
+ 
+ from __future__ import annotations
+@@ -31,7 +30,12 @@
+ SIGNALS_FILE = PROJECT_ROOT / "icp" / "signals.md"
+ PERSONAS_FILE = PROJECT_ROOT / "knowledge-base" / "playbooks" / "personas.md"
+ WORKFLOW_FILE = PROJECT_ROOT / "workflow.md"
++
+ DISCOVERY_QUERIES_FILE = PROJECT_ROOT / "account-discovery" / "discovery_queries.json"
++EVIDENCE_REGISTER_FILE = PROJECT_ROOT / "account-discovery" / "evidence_register.json"
++
++ICP_SOURCE_REGISTER_FILE = PROJECT_ROOT / "research" / "icp" / "source_register.json"
++SIGNALS_SOURCE_REGISTER_FILE = PROJECT_ROOT / "research" / "signals" / "source_register.json"
+ 
+ OUTPUT_DIR = PROJECT_ROOT / "research" / "accounts"
+ OUTPUT_FILE = OUTPUT_DIR / "discovered_accounts.csv"
+@@ -55,75 +59,69 @@
+ logger = logging.getLogger("discover_accounts")
+ 
+ 
+-# load discovery configuration
+-
+-def read_document(path: Path) -> str:
+-    if not path.is_file():
+-        raise FileNotFoundError(f"Required project document not found: {path}")
+-
+-    return path.read_text(encoding="utf-8")
+-
+-
+-def load_discovery_queries() -> dict[str, dict[str, Any]]:
+-    raw = json.loads(read_document(DISCOVERY_QUERIES_FILE))
+-
+-    if isinstance(raw, dict) and "segments" in raw:
+-        raw = raw["segments"]
+-
+-    if not isinstance(raw, dict):
+-        raise ValueError(
+-            "discovery_queries.json must contain a segment dictionary "
+-            "or an object with a 'segments' dictionary."
+-        )
+-
+-    segments = {}
+-
+-    for segment_name, config in raw.items():
+-        if isinstance(config, list):
+-            queries = config
+-            priority = ""
+-        elif isinstance(config, dict):
+-            queries = config.get("queries", [])
+-            priority = config.get("priority", "")
+-        else:
+-            logger.warning("Skipping invalid segment configuration: %s", segment_name)
+-            continue
+-
+-        if not isinstance(queries, list):
+-            logger.warning("Skipping segment with invalid queries: %s", segment_name)
+-            continue
+-
+-        cleaned_queries = [
+-            str(query).strip()
+-            for query in queries
+-            if isinstance(query, str) and query.strip()
+-        ]
+-
+-        if cleaned_queries:
+-            segments[segment_name] = {
+-                "priority": priority,
+-                "queries": cleaned_queries,
+-            }
+-
+-    if not segments:
+-        raise ValueError("No valid discovery queries found in discovery_queries.json.")
+-
+-    return segments
+-
+-
+-def load_project_context() -> dict[str, str]:
+-    documents = {
+-        "ICP": read_document(ICP_FILE),
+-        "SIGNALS": read_document(SIGNALS_FILE),
+-        "PERSONAS": read_document(PERSONAS_FILE),
+-        "WORKFLOW": read_document(WORKFLOW_FILE),
+-    }
+-
+-    logger.info("Loaded ICP, signals, personas and workflow documents.")
+-    return documents
+-
+-
+-SEGMENTS = load_discovery_queries()
++# approved segments and discovery queries
++
++SEGMENTS = {
++    "FMCG Distributors & Wholesalers": {
++        "priority": "Primary",
++        "queries": [
++            "Nigeria FMCG distributor multiple depots warehouse distribution company",
++            "Nigeria FMCG distributor finance manager treasury accountant vacancy",
++            "Nigeria FMCG distributor warehouse expansion new depot distribution",
++            "Nigeria food beverage distributor trade receivables wholesale Nigeria",
++        ],
++    },
++    "Petrol Station Networks": {
++        "priority": "Primary",
++        "queries": [
++            "Nigeria petrol station network multiple filling stations company",
++            "Nigeria fuel retail company new filling station openings expansion",
++            "Nigeria petrol station company finance manager treasury vacancy",
++            "Nigeria petroleum marketing company station network operations",
++        ],
++    },
++    "Retail Chains & Supermarkets": {
++        "priority": "Primary",
++        "queries": [
++            "Nigeria supermarket chain multiple outlets retail company",
++            "Nigeria supermarket retail chain expansion new branches",
++            "Nigeria supermarket finance manager accountant treasury vacancy",
++            "Nigeria retail chain store openings expansion Nigeria",
++        ],
++    },
++    "Quick-Service Restaurant Groups": {
++        "priority": "Secondary",
++        "queries": [
++            "Nigeria quick service restaurant group multiple outlets",
++            "Nigeria restaurant chain new outlets expansion",
++            "Nigeria restaurant group finance manager accountant vacancy",
++        ],
++    },
++    "Pharmacy Chains": {
++        "priority": "Secondary",
++        "queries": [
++            "Nigeria pharmacy chain multiple branches retail pharmacy",
++            "Nigeria pharmacy company new branches expansion",
++            "Nigeria pharmacy chain finance manager accountant vacancy",
++        ],
++    },
++    "Logistics & Haulage": {
++        "priority": "Emerging",
++        "queries": [
++            "Nigeria logistics company fleet haulage distribution operations",
++            "Nigeria haulage company fleet expansion new contracts",
++            "Nigeria logistics company finance manager treasury vacancy",
++        ],
++    },
++    "Healthcare & Diagnostic Networks": {
++        "priority": "Emerging",
++        "queries": [
++            "Nigeria private diagnostic centre network multiple locations",
++            "Nigeria private healthcare group new diagnostic centres expansion",
++            "Nigeria diagnostic network finance manager accountant vacancy",
++        ],
++    },
++}
+ 
+ 
+ # clay csv schema
+@@ -160,6 +158,40 @@
+ ]
+ 
+ 
++# load project documents
++
++def read_document(path: Path) -> str:
++    if not path.exists():
++        raise FileNotFoundError(
++            f"Required project document not found: {path}"
++        )
++
++    return path.read_text(encoding="utf-8")
++
++
++def read_json(path: Path) -> Any:
++    if not path.exists():
++        raise FileNotFoundError(
++            f"Required project file not found: {path}"
++        )
++
++    with path.open("r", encoding="utf-8") as file:
++        return json.load(file)
++
++
++def load_project_context() -> dict[str, str]:
++    documents = {
++        "ICP": read_document(ICP_FILE),
++        "SIGNALS": read_document(SIGNALS_FILE),
++        "PERSONAS": read_document(PERSONAS_FILE),
++        "WORKFLOW": read_document(WORKFLOW_FILE),
++    }
++
++    logger.info("Loaded approved ICP, signals, personas and workflow.")
++
++    return documents
++
++
+ # web search
+ 
+ def search_web(query: str) -> list[dict[str, str]]:
+@@ -225,14 +257,15 @@
+                     result["discovered_segment"] = segment_name
+                     collected[url] = result
+ 
+-                elif segment_name not in collected[url].get("discovered_segments", []):
+-                    collected[url].setdefault("discovered_segments", []).append(segment_name)
+-
+             time.sleep(SEARCH_DELAY_SECONDS)
+ 
+     sources = list(collected.values())
+ 
+-    logger.info("Collected %s unique search-result URLs.", len(sources))
++    logger.info(
++        "Collected %s unique search-result URLs.",
++        len(sources),
++    )
++
+     return sources
+ 
+ 
+@@ -289,7 +322,11 @@
+             "content": content,
+         })
+ 
+-    logger.info("Successfully extracted %s webpages.", len(enriched))
++    logger.info(
++        "Successfully extracted %s webpages.",
++        len(enriched),
++    )
++
+     return enriched
+ 
+ 
+@@ -298,7 +335,8 @@
+ def create_gemini_client():
+     if not GEMINI_API_KEY:
+         raise EnvironmentError(
+-            "GEMINI_API_KEY was not found. Check the project .env file."
++            "GEMINI_API_KEY was not found. "
++            "Check your project .env file."
+         )
+ 
+     return genai.Client(api_key=GEMINI_API_KEY)
+@@ -368,15 +406,14 @@
+             "url": source["url"],
+             "search_snippet": source["snippet"],
+             "discovered_segment": source["discovered_segment"],
+-            "discovered_segments": source.get("discovered_segments", []),
+             "webpage_content": source["content"],
+         })
+ 
+     return f"""
+ You are conducting evidence-led Nigerian B2B account discovery.
+ 
+-Identify real Nigerian operating companies from the supplied public sources.
+-Assess them strictly against the authoritative project documents below.
++Your task is to identify real operating companies from the supplied
++public sources and assess them against the approved project documents.
+ 
+ AUTHORITATIVE PROJECT DOCUMENTS
+ 
+@@ -405,19 +442,24 @@
+ 3. Do not invent company names, websites, locations, branches, stations,
+    warehouses, vacancies, expansion events or financial problems.
+ 
+-4. Apply every mandatory ICP qualification requirement in icp.md.
++4. Apply the mandatory ICP qualification requirements in icp.md.
+ 
+ 5. Apply the anti-ICP exclusions and evidence safeguards.
+ 
+-6. Distinguish company existence, operating-model fit, mandatory
+-   qualification evidence, finance recruitment evidence and expansion
+-   evidence.
++6. Distinguish between:
++   - Evidence that a company exists.
++   - Evidence that its operating model fits the ICP.
++   - Evidence that it meets the segment-specific qualification gate.
++   - Evidence of a finance recruitment signal.
++   - Evidence of an expansion signal.
+ 
+ 7. A finance vacancy must be attributable to the company and relevant
+    to finance, accounting, treasury, financial control or related work.
++   A generic job-board result is not sufficient.
+ 
+ 8. An expansion event must be attributable to the operating company.
+-   Existing multi-location presence is not a new expansion event.
++   Do not classify an existing multi-location footprint as a new
++   expansion event.
+ 
+ 9. Do not infer daily reconciliation, settlement delays, working-capital
+    problems, credit demand or Moniepoint adoption without direct evidence.
+@@ -428,25 +470,17 @@
+ 11. Use only source URLs supplied in the source material.
+     Never manufacture citations.
+ 
+-12. Where mandatory qualification evidence is missing, classify as
+-    Research Required, not Qualified.
+-
+-13. Only classify a company as Qualified when all mandatory segment
++12. Where a mandatory qualification requirement is not established,
+... diff truncated ...
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:28:38+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 27,129 bytes
+- **SHA-256:** `15add9c5991efe42c06341133cd14e22b2f8e83143d789cff74eb3ec88446e81`
+
+
+## File Created
+
+- **Detected:** 2026-11-27T14:31:50+01:00
+- **Path:** `research/accounts/discovered_accounts.csv`
+- **Size:** 3,235 bytes
+- **SHA-256:** `0e5e0930bf743482733ab513d5e07413845889c80e6a27362f0b9edbdc358cc4`
+
+### Content Capture
+
+No previous in-memory version was available for comparison.
+
+
+## File Created
+
+- **Detected:** 2026-11-27T14:48:31+01:00
+- **Path:** `weekly-priorities/log`
+- **Size:** 0 bytes
+- **SHA-256:** `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+
+### Content Capture
+
+Content diff skipped. File is binary, too large or unreadable.
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:48:35+01:00
+- **Path:** `weekly-priorities/log`
+- **Size:** 36,492 bytes
+- **SHA-256:** `da2bda9a2d64ca856b6f5e6b203e26282cc0a4137a907d449a53e9c8fa566373`
+
+### Content Capture
+
+Content diff skipped. File is binary, too large or unreadable.
+
+
+## File Modified
+
+- **Detected:** 2026-11-27T14:48:37+01:00
+- **Path:** `weekly-priorities/log`
+- **Size:** 0 bytes
+- **SHA-256:** `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+
+### Content Capture
+
+Content diff skipped. File is binary, too large or unreadable.
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:08:37+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,650 bytes
+- **SHA-256:** `5ff267495cd7cb1825b9661c5b4b1f29bb0525b26a4e15d6b517c7186d43b22f`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,22 +1,186 @@
++from __future__ import annotations
++
++import json
+ import os
++import re
++import time
++from typing import Any
++
++from dotenv import load_dotenv
+ from google import genai
+-from dotenv import load_dotenv
++from google.genai import types
++from google.genai.errors import APIError
+ 
+-# Load environment variables from .env
+ load_dotenv()
+-api_key = os.getenv("GEMINI_API_KEY")
+ 
+-if not api_key:
+-    raise ValueError("GEMINI_API_KEY not found in environment variables.")
++RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-2.5-flash")
+ 
+-client = genai.Client(api_key=api_key)
+ 
+-def generate_gtm_content(prompt: str) -> str:
++class GeminiServiceError(RuntimeError):
++    """Raised when a Gemini API request fails after retries or returns invalid data."""
++
++
++def get_gemini_client() -> genai.Client:
++    """Create a configured google-genai Client after validating GEMINI_API_KEY."""
++    api_key = os.getenv("GEMINI_API_KEY", "").strip()
++    if not api_key:
++        raise ValueError(
++            "GEMINI_API_KEY is missing or empty. Set it in .env or the environment."
++        )
++    return genai.Client(api_key=api_key)
++
++
++def generate_gtm_content(prompt: str, model_name: str = DEFAULT_MODEL) -> str:
++    """Generate text content for GTM tasks using the configured Gemini client."""
++    client = get_gemini_client()
+     response = client.models.generate_content(
+-        model='gemini-1.5-pro',
++        model=model_name,
+         contents=prompt,
+     )
+-    return response.text
++    return response.text or ""
++
++
++def extract_json_payload(raw_text: str) -> dict[str, Any]:
++    """Parse JSON from a model response, stripping optional markdown code fences."""
++    text = (raw_text or "").strip()
++    if not text:
++        raise GeminiServiceError("Empty response text received from Gemini.")
++
++    fenced_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
++    candidate = fenced_match.group(1).strip() if fenced_match else text
++
++    try:
++        parsed = json.loads(candidate)
++    except json.JSONDecodeError:
++        start = candidate.find("{")
++        end = candidate.rfind("}")
++        if start == -1 or end == -1 or end <= start:
++            raise GeminiServiceError(f"Malformed JSON in Gemini response: {text[:300]}")
++        try:
++            parsed = json.loads(candidate[start : end + 1])
++        except json.JSONDecodeError as exc:
++            raise GeminiServiceError(f"Unable to parse JSON object: {exc}") from exc
++
++    if not isinstance(parsed, dict):
++        raise GeminiServiceError("Expected top-level JSON object from Gemini response.")
++    return parsed
++
++
++def extract_grounding_sources(response: Any) -> list[dict[str, str]]:
++    """Extract verified grounded web and Maps sources from Gemini response metadata."""
++    sources: list[dict[str, str]] = []
++    seen_urls: set[str] = set()
++
++    candidates = getattr(response, "candidates", None) or []
++    for cand in candidates:
++        metadata = getattr(cand, "grounding_metadata", None)
++        if not metadata:
++            continue
++
++        chunks = getattr(metadata, "grounding_chunks", None) or []
++        for chunk in chunks:
++            web = getattr(chunk, "web", None)
++            if web:
++                uri = (getattr(web, "uri", None) or "").strip()
++                title = (getattr(web, "title", None) or "").strip()
++                if uri and uri not in seen_urls:
++                    seen_urls.add(uri)
++                    sources.append(
++                        {
++                            "url": uri,
++                            "title": title or "Grounded Web Source",
++                            "source_type": "google_search_grounding",
++                        }
++                    )
++
++            maps = getattr(chunk, "maps", None)
++            if maps:
++                uri = (getattr(maps, "uri", None) or "").strip()
++                title = (getattr(maps, "title", None) or "").strip()
++                if uri and uri not in seen_urls:
++                    seen_urls.add(uri)
++                    sources.append(
++                        {
++                            "url": uri,
++                            "title": title or "Grounded Maps Place",
++                            "source_type": "google_maps_grounding",
++                        }
++                    )
++
++    return sources
++
++
++def generate_grounded_json(
++    client: genai.Client,
++    model_name: str,
++    prompt: str,
++    *,
++    use_search: bool = True,
++    use_maps: bool = False,
++    lat_lng: tuple[float, float] | None = None,
++    max_retries: int = 5,
++    base_delay_seconds: float = 2.0,
++) -> tuple[dict[str, Any], list[dict[str, str]], str]:
++    """Call Gemini with Google Search and/or Google Maps grounding with retry/backoff."""
++    tools: list[types.Tool] = []
++    if use_search:
++        tools.append(types.Tool(google_search=types.GoogleSearch()))
++    if use_maps:
++        tools.append(types.Tool(google_maps=types.GoogleMaps()))
++
++    tool_config: types.ToolConfig | None = None
++    if lat_lng is not None:
++        tool_config = types.ToolConfig(
++            retrieval_config=types.RetrievalConfig(
++                lat_lng=types.LatLng(latitude=lat_lng[0], longitude=lat_lng[1])
++            )
++        )
++
++    config = types.GenerateContentConfig(
++        tools=tools if tools else None,
++        tool_config=tool_config,
++        temperature=0.1,
++    )
++
++    last_error: Exception | None = None
++    for attempt in range(max_retries + 1):
++        try:
++            response = client.models.generate_content(
++                model=model_name,
++                contents=prompt,
++                config=config,
++            )
++            raw_text = getattr(response, "text", None) or ""
++            payload = extract_json_payload(raw_text)
++            grounded_sources = extract_grounding_sources(response)
++            return payload, grounded_sources, raw_text
++        except APIError as exc:
++            last_error = exc
++            code = getattr(exc, "code", None)
++            if code in RETRYABLE_STATUS_CODES and attempt < max_retries:
++                sleep_for = base_delay_seconds * (2**attempt)
++                time.sleep(sleep_for)
++                continue
++            raise GeminiServiceError(f"Gemini APIError (code={code}): {exc}") from exc
++        except GeminiServiceError as exc:
++            last_error = exc
++            if attempt < max_retries:
++                sleep_for = base_delay_seconds * (2**attempt)
++                time.sleep(sleep_for)
++                continue
++            raise
++        except Exception as exc:
++            last_error = exc
++            if attempt < max_retries:
++                sleep_for = base_delay_seconds * (2**attempt)
++                time.sleep(sleep_for)
++                continue
++            raise GeminiServiceError(f"Unexpected Gemini request error: {exc}") from exc
++
++    raise GeminiServiceError(f"Exhausted retries after error: {last_error}")
++
+ 
+ if __name__ == "__main__":
+-    print("Gemini GTM Helper Initialized successfully.")
++    get_gemini_client()
++    print("Gemini GTM Helper initialized successfully.")
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:08:39+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,650 bytes
+- **SHA-256:** `5ff267495cd7cb1825b9661c5b4b1f29bb0525b26a4e15d6b517c7186d43b22f`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:09:33+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,877 bytes
+- **SHA-256:** `e82c670d3586b98efdb66e02a46b870ddf085efcf2ae80f47a74be823bcf3b3c`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,1039 +1,1308 @@
+-#!/usr/bin/env python3
+-
+ from __future__ import annotations
+ 
+ import csv
++import hashlib
+ import json
++import logging
+ import os
+ import re
+-import time
+-import logging
+-
++from dataclasses import dataclass, field
++from datetime import datetime, timezone
++from enum import Enum
+ from pathlib import Path
+-from urllib.parse import urlparse
+ from typing import Any
++from urllib.parse import urlsplit, urlunsplit
+ 
+ from dotenv import load_dotenv
+-from duckduckgo_search import DDGS
+-import trafilatura
+-from google import genai
+-
+-
+-# project configuration
+-
+-SCRIPT_DIR = Path(__file__).resolve().parent
+-PROJECT_ROOT = SCRIPT_DIR.parent
+-
+-load_dotenv(PROJECT_ROOT / ".env")
+-
+-ICP_FILE = PROJECT_ROOT / "icp" / "icp.md"
+-SIGNALS_FILE = PROJECT_ROOT / "icp" / "signals.md"
+-PERSONAS_FILE = PROJECT_ROOT / "knowledge-base" / "playbooks" / "personas.md"
+-WORKFLOW_FILE = PROJECT_ROOT / "workflow.md"
+-
+-DISCOVERY_QUERIES_FILE = PROJECT_ROOT / "account-discovery" / "discovery_queries.json"
+-EVIDENCE_REGISTER_FILE = PROJECT_ROOT / "account-discovery" / "evidence_register.json"
+-
+-ICP_SOURCE_REGISTER_FILE = PROJECT_ROOT / "research" / "icp" / "source_register.json"
+-SIGNALS_SOURCE_REGISTER_FILE = PROJECT_ROOT / "research" / "signals" / "source_register.json"
+-
+-OUTPUT_DIR = PROJECT_ROOT / "research" / "accounts"
+-OUTPUT_FILE = OUTPUT_DIR / "discovered_accounts.csv"
+-
+-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+-GEMINI_MODEL = "gemini-3.1-flash-lite"
+-
+-MAX_RESULTS_PER_QUERY = 8
+-MAX_PAGES_TO_FETCH = 180
+-MAX_PAGE_CHARS = 9000
+-MAX_BATCH_SIZE = 8
+-SEARCH_DELAY_SECONDS = 1.0
+-
+-COUNTRY = "Nigeria"
+-
+-logging.basicConfig(
+-    level=logging.INFO,
+-    format="%(asctime)s | %(levelname)s | %(message)s",
++
++from tools.gemini_helper import (
++    GeminiServiceError,
++    generate_grounded_json,
++    get_gemini_client,
+ )
+ 
+-logger = logging.getLogger("discover_accounts")
+-
+-
+-# approved segments and discovery queries
+-
+-SEGMENTS = {
+-    "FMCG Distributors & Wholesalers": {
+-        "priority": "Primary",
+-        "queries": [
+-            "Nigeria FMCG distributor multiple depots warehouse distribution company",
+-            "Nigeria FMCG distributor finance manager treasury accountant vacancy",
+-            "Nigeria FMCG distributor warehouse expansion new depot distribution",
+-            "Nigeria food beverage distributor trade receivables wholesale Nigeria",
+-        ],
+-    },
+-    "Petrol Station Networks": {
+-        "priority": "Primary",
+-        "queries": [
+-            "Nigeria petrol station network multiple filling stations company",
+-            "Nigeria fuel retail company new filling station openings expansion",
+-            "Nigeria petrol station company finance manager treasury vacancy",
+-            "Nigeria petroleum marketing company station network operations",
+-        ],
+-    },
+-    "Retail Chains & Supermarkets": {
+-        "priority": "Primary",
+-        "queries": [
+-            "Nigeria supermarket chain multiple outlets retail company",
+-            "Nigeria supermarket retail chain expansion new branches",
+-            "Nigeria supermarket finance manager accountant treasury vacancy",
+-            "Nigeria retail chain store openings expansion Nigeria",
+-        ],
+-    },
+-    "Quick-Service Restaurant Groups": {
+-        "priority": "Secondary",
+-        "queries": [
+-            "Nigeria quick service restaurant group multiple outlets",
+-            "Nigeria restaurant chain new outlets expansion",
+-            "Nigeria restaurant group finance manager accountant vacancy",
+-        ],
+-    },
+-    "Pharmacy Chains": {
+-        "priority": "Secondary",
+-        "queries": [
+-            "Nigeria pharmacy chain multiple branches retail pharmacy",
+-            "Nigeria pharmacy company new branches expansion",
+-            "Nigeria pharmacy chain finance manager accountant vacancy",
+-        ],
+-    },
+-    "Logistics & Haulage": {
+-        "priority": "Emerging",
+-        "queries": [
+-            "Nigeria logistics company fleet haulage distribution operations",
+-            "Nigeria haulage company fleet expansion new contracts",
+-            "Nigeria logistics company finance manager treasury vacancy",
+-        ],
+-    },
+-    "Healthcare & Diagnostic Networks": {
+-        "priority": "Emerging",
+-        "queries": [
+-            "Nigeria private diagnostic centre network multiple locations",
+-            "Nigeria private healthcare group new diagnostic centres expansion",
+-            "Nigeria diagnostic network finance manager accountant vacancy",
+-        ],
+-    },
++load_dotenv()
++
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-2.5-flash")
++
++PROJECT_ROOT = Path(__file__).resolve().parent.parent
++ICP_DOC_PATH = PROJECT_ROOT / "icp" / "icp.md"
++SIGNALS_DOC_PATH = PROJECT_ROOT / "icp" / "signals.md"
++PERSONAS_DOC_PATH = PROJECT_ROOT / "knowledge-base" / "playbooks" / "personas.md"
++WORKFLOW_DOC_PATH = PROJECT_ROOT / "workflow.md"
++
++DISCOVERY_DIR = PROJECT_ROOT / "account-discovery"
++RESEARCH_ACCOUNTS_DIR = PROJECT_ROOT / "research" / "accounts"
++
++QUERIES_REGISTER_PATH = DISCOVERY_DIR / "discovery_queries.json"
++EVIDENCE_REGISTER_PATH = DISCOVERY_DIR / "evidence_register.json"
++STATE_STORE_PATH = DISCOVERY_DIR / "discovery_state.json"
++QUALIFIED_CSV_PATH = RESEARCH_ACCOUNTS_DIR / "discovered_accounts.csv"
++AUDIT_CSV_PATH = RESEARCH_ACCOUNTS_DIR / "audit_non_qualified.csv"
++
++REQUIRED_AUTHORITATIVE_FILES = [
++    ICP_DOC_PATH,
++    SIGNALS_DOC_PATH,
++    PERSONAS_DOC_PATH,
++    WORKFLOW_DOC_PATH,
++]
++
++
++class SegmentCode(str, Enum):
++    FMCG_DISTRIBUTOR = "FMCG_DISTRIBUTOR"
++    PETROL_STATION_NETWORK = "PETROL_STATION_NETWORK"
++    RETAIL_SUPERMARKET = "RETAIL_SUPERMARKET"
++    QSR_GROUP = "QSR_GROUP"
++    PHARMACY_CHAIN = "PHARMACY_CHAIN"
++    LOGISTICS_HAULAGE = "LOGISTICS_HAULAGE"
++    HEALTHCARE_DIAGNOSTICS = "HEALTHCARE_DIAGNOSTICS"
++
++
++class SegmentPriority(str, Enum):
++    PRIMARY = "PRIMARY"
++    SECONDARY = "SECONDARY"
++    EMERGING = "EMERGING"
++
++
++class CriterionStatus(str, Enum):
++    VERIFIED = "VERIFIED"
++    NOT_VERIFIED = "NOT_VERIFIED"
++    CONTRADICTED = "CONTRADICTED"
++    NOT_APPLICABLE = "NOT_APPLICABLE"
++
++
++class QualificationStatus(str, Enum):
++    QUALIFIED = "QUALIFIED"
++    RESEARCH_REQUIRED = "RESEARCH_REQUIRED"
++    DISQUALIFIED = "DISQUALIFIED"
++    OUT_OF_SCOPE = "OUT_OF_SCOPE"
++
++
++class SignalDetectionStatus(str, Enum):
++    DETECTED = "DETECTED"
++    NOT_DETECTED = "NOT_DETECTED"
++    RESEARCH_REQUIRED = "RESEARCH_REQUIRED"
++
++
++class SignalVerificationStatus(str, Enum):
++    VERIFIED = "VERIFIED"
++    UNVERIFIED = "UNVERIFIED"
++    REJECTED = "REJECTED"
++    RESEARCH_REQUIRED = "RESEARCH_REQUIRED"
++
++
++class SignalConfidence(str, Enum):
++    STRONG = "STRONG"
++    MODERATE = "MODERATE"
++    WEAK = "WEAK"
++    UNASSESSED = "UNASSESSED"
++
++
++@dataclass(frozen=True)
++class SegmentRuleSpec:
++    code: SegmentCode
++    label: str
++    priority: SegmentPriority
++    mandatory_criteria: tuple[str, ...]
++    anti_icp_rules: tuple[str, ...]
++    primary_buyer_roles: str
++    finance_signal_angle: str
++    expansion_signal_angle: str
++    value_proposition: str
++
++
++@dataclass(frozen=True)
++class NigerianHub:
++    city: str
++    state: str
++    lat: float
++    lng: float
++
++
++NIGERIAN_HUBS: tuple[NigerianHub, ...] = (
++    NigerianHub("Lagos", "Lagos", 6.5244, 3.3792),
++    NigerianHub("Abuja", "FCT", 9.0765, 7.3986),
++    NigerianHub("Port Harcourt", "Rivers", 4.8156, 7.0498),
++    NigerianHub("Kano", "Kano", 12.0022, 8.5920),
++    NigerianHub("Ibadan", "Oyo", 7.3775, 3.9470),
++    NigerianHub("Onitsha", "Anambra", 6.1413, 6.7857),
++    NigerianHub("Aba", "Abia", 5.1066, 7.3667),
++    NigerianHub("Benin City", "Edo", 6.3350, 5.6037),
++    NigerianHub("Enugu", "Enugu", 6.4584, 7.5464),
++    NigerianHub("Kaduna", "Kaduna", 10.5105, 7.4165),
++)
++
++
++SEGMENT_RULES: dict[SegmentCode, SegmentRuleSpec] = {
++    SegmentCode.FMCG_DISTRIBUTOR: SegmentRuleSpec(
++        code=SegmentCode.FMCG_DISTRIBUTOR,
++        label="FMCG Distributors & Wholesalers",
++        priority=SegmentPriority.PRIMARY,
++        mandatory_criteria=(
++            "nigerian_operating_presence",
++            "business_identity",
++            "active_operations",
++            "fmcg_multiple_depots_or_warehousing",
++            "fmcg_trade_receivables_or_credit_sales",
++        ),
++        anti_icp_rules=(
++            "informal_sole_proprietor",
++            "fmcg_trader_without_warehousing_or_receivables",
++            "announced_unverified_expansion_only",
++            "dormant_or_closed",
++            "no_nigerian_operating_entity",
++            "public_infrastructure_without_private_operator",
++            "out_of_approved_segments",
++        ),
++        primary_buyer_roles="Owner/Founder, Managing Director, Finance Controller, Treasury Manager",
++        finance_signal_angle=(
++            "Investigate how finance coordinates retailer collections, trade receivables, "
++            "supplier payments, treasury oversight, and depot reconciliation."
++        ),
++        expansion_signal_angle=(
++            "Investigate how new depots or regional distribution expansion affect collections, "
++            "trade-payment coordination, cash visibility, and working capital."
++        ),
++        value_proposition="WORKING_CAPITAL",
++    ),
++    SegmentCode.PETROL_STATION_NETWORK: SegmentRuleSpec(
++        code=SegmentCode.PETROL_STATION_NETWORK,
++        label="Petrol Station Networks",
++        priority=SegmentPriority.PRIMARY,
++        mandatory_criteria=(
++            "nigerian_operating_presence",
++            "business_identity",
++            "active_operations",
++            "petrol_min_three_stations",
++            "petrol_daily_cash_pos_reconciliation",
++        ),
++        anti_icp_rules=(
++            "petrol_fewer_than_three_stations",
++            "single_location_microbusiness_no_scale",
++            "informal_sole_proprietor",
++            "announced_unverified_expansion_only",
++            "dormant_or_closed",
++            "no_nigerian_operating_entity",
++            "public_infrastructure_without_private_operator",
+... diff truncated ...
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:09:34+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,877 bytes
+- **SHA-256:** `e82c670d3586b98efdb66e02a46b870ddf085efcf2ae80f47a74be823bcf3b3c`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:09:39+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,877 bytes
+- **SHA-256:** `e82c670d3586b98efdb66e02a46b870ddf085efcf2ae80f47a74be823bcf3b3c`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:09:47+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,650 bytes
+- **SHA-256:** `5ff267495cd7cb1825b9661c5b4b1f29bb0525b26a4e15d6b517c7186d43b22f`
+
+
+## File Created
+
+- **Detected:** 2026-11-28T09:12:01+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 21,313 bytes
+- **SHA-256:** `e9a947c826930ffa9cdceed2f47377181268887647def9a82a73d1c57d16d229`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,293 +1,772 @@
+-{
+-  "generated_at": "2026-11-27T12:52:58.171521+00:00",
+-  "approved_segments": {
+-    "FMCG Distributors": {
+-      "priority": "Primary",
+-      "slug": "fmcg_distributors",
+-      "queries": [
+-        "Nigeria FMCG distributor company depots warehouses distribution network",
+-        "Nigeria food beverage consumer goods distributor regional depots company",
+-        "Nigeria FMCG wholesale distributor company official website"
+-      ],
+-      "mandatory": "Evidence of a real distribution operation with multiple depots or significant warehousing AND evidence of trade receivables, retailer/dealer credit, or B2B collections."
+-    },
+-    "Petrol Station Networks": {
+-      "priority": "Primary",
+-      "slug": "petrol_station_networks",
+-      "queries": [
+-        "Nigeria petrol station network operator multiple filling stations company",
+-        "Nigeria fuel retail company station locations official website",
+-        "Nigeria independent petrol station group 3 stations operator"
+-      ],
+-      "mandatory": "Evidence of at least three operating stations AND evidence relevant to daily cash/POS reconciliation or centralised collection/financial control."
+-    },
+-    "Retail Chains / Supermarkets": {
+-      "priority": "Primary",
+-      "slug": "retail_chains_supermarkets",
+-      "queries": [
+-        "Nigeria supermarket chain multiple branches company locations",
+-        "Nigeria grocery retail chain supermarket outlets official website",
+-        "Nigeria retail supermarket group branch locations"
+-      ],
+-      "mandatory": "Verifiable evidence that the same operating business runs more than one retail location."
+-    },
+-    "QSR Groups": {
+-      "priority": "Secondary",
+-      "slug": "qsr_groups",
+-      "queries": [
+-        "Nigeria quick service restaurant group multiple outlets locations",
+-        "Nigeria fast food chain restaurant branches official website",
+-        "Nigeria restaurant group multi outlet expansion company"
+-      ],
+-      "mandatory": "Evidence of a multi-outlet QSR / restaurant group, not a single independent restaurant."
+-    },
+-    "Pharmacy Chains": {
+-      "priority": "Secondary",
+-      "slug": "pharmacy_chains",
+-      "queries": [
+-        "Nigeria pharmacy chain multiple branches locations company",
+-        "Nigeria retail pharmacy group stores official website",
+-        "Nigeria pharmacy network branches operator"
+-      ],
+-      "mandatory": "Evidence of a pharmacy operating group with multiple branches or locations."
+-    },
+-    "Logistics / Haulage": {
+-      "priority": "Emerging",
+-      "slug": "logistics_haulage",
+-      "queries": [
+-        "Nigeria haulage company fleet logistics distribution services",
+-        "Nigeria logistics company fleet depots operations official website",
+-        "Nigeria FMCG haulage transport company fleet"
+-      ],
+-      "mandatory": "Evidence of an operating logistics/haulage business with a meaningful fleet, depot network, or recurring commercial distribution contracts."
+-    },
+-    "Specialised Healthcare / Diagnostic Networks": {
+-      "priority": "Emerging",
+-      "slug": "specialised_healthcare_diagnostics",
+-      "queries": [
+-        "Nigeria diagnostic centre network multiple locations company",
+-        "Nigeria private diagnostics group laboratory branches locations",
+-        "Nigeria specialised healthcare provider multi centre network"
+-      ],
+-      "mandatory": "Evidence of an operating specialised healthcare or diagnostic provider with multiple centres/locations or a demonstrably structured network."
+-    }
+-  },
+-  "automated_signal_priorities": {
+-    "FINANCE_RECRUITMENT": [
+-      "Nigeria company \"Finance Manager\" vacancy FMCG distributor",
+-      "Nigeria company \"Financial Controller\" vacancy supermarket retail chain",
+-      "Nigeria company \"Treasury Manager\" vacancy logistics company",
+-      "Nigeria company finance recruitment petrol station network",
+-      "Nigeria company finance manager hiring pharmacy chain restaurant group"
+-    ],
+-    "MULTI_BRANCH_EXPANSION": [
+-      "Nigeria company new supermarket branches expansion 2025 2026",
+-      "Nigeria petrol station operator new stations commissioned 2025 2026",
+-      "Nigeria FMCG distributor new warehouse depot expansion 2025 2026",
+-      "Nigeria QSR restaurant chain new outlets expansion 2025 2026",
+-      "Nigeria pharmacy chain new branches expansion 2025 2026",
+-      "Nigeria diagnostic centre network new centres expansion 2025 2026",
+-      "Nigeria logistics haulage company fleet depot expansion 2025 2026"
+-    ]
+-  },
+-  "queries": [
+-    {
+-      "query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "segment_hint": "FMCG Distributors",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "segment_hint": "FMCG Distributors",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria FMCG wholesale distributor company official website",
+-      "segment_hint": "FMCG Distributors",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria petrol station network operator multiple filling stations company",
+-      "segment_hint": "Petrol Station Networks",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria fuel retail company station locations official website",
+-      "segment_hint": "Petrol Station Networks",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria independent petrol station group 3 stations operator",
+-      "segment_hint": "Petrol Station Networks",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria supermarket chain multiple branches company locations",
+-      "segment_hint": "Retail Chains / Supermarkets",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria grocery retail chain supermarket outlets official website",
+-      "segment_hint": "Retail Chains / Supermarkets",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria retail supermarket group branch locations",
+-      "segment_hint": "Retail Chains / Supermarkets",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Primary"
+-    },
+-    {
+-      "query": "Nigeria quick service restaurant group multiple outlets locations",
+-      "segment_hint": "QSR Groups",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Secondary"
+-    },
+-    {
+-      "query": "Nigeria fast food chain restaurant branches official website",
+-      "segment_hint": "QSR Groups",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Secondary"
+-    },
+-    {
+-      "query": "Nigeria restaurant group multi outlet expansion company",
+-      "segment_hint": "QSR Groups",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Secondary"
+-    },
+-    {
+-      "query": "Nigeria pharmacy chain multiple branches locations company",
+-      "segment_hint": "Pharmacy Chains",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Secondary"
+-    },
+-    {
+-      "query": "Nigeria retail pharmacy group stores official website",
+-      "segment_hint": "Pharmacy Chains",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Secondary"
+-    },
+-    {
+-      "query": "Nigeria pharmacy network branches operator",
+-      "segment_hint": "Pharmacy Chains",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Secondary"
+-    },
+-    {
+-      "query": "Nigeria haulage company fleet logistics distribution services",
+-      "segment_hint": "Logistics / Haulage",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Emerging"
+-    },
+-    {
+-      "query": "Nigeria logistics company fleet depots operations official website",
+-      "segment_hint": "Logistics / Haulage",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Emerging"
+-    },
+-    {
+-      "query": "Nigeria FMCG haulage transport company fleet",
+-      "segment_hint": "Logistics / Haulage",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Emerging"
+-    },
+-    {
+-      "query": "Nigeria diagnostic centre network multiple locations company",
+-      "segment_hint": "Specialised Healthcare / Diagnostic Networks",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Emerging"
+-    },
+-    {
+-      "query": "Nigeria private diagnostics group laboratory branches locations",
+-      "segment_hint": "Specialised Healthcare / Diagnostic Networks",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Emerging"
+-    },
+-    {
+-      "query": "Nigeria specialised healthcare provider multi centre network",
+-      "segment_hint": "Specialised Healthcare / Diagnostic Networks",
+-      "query_type": "ICP_DISCOVERY",
+-      "priority": "Emerging"
+-    },
+-    {
+-      "query": "Nigeria company \"Finance Manager\" vacancy FMCG distributor",
+-      "segment_hint": "",
+-      "query_type": "FINANCE_RECRUITMENT",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria company \"Financial Controller\" vacancy supermarket retail chain",
+-      "segment_hint": "",
+-      "query_type": "FINANCE_RECRUITMENT",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria company \"Treasury Manager\" vacancy logistics company",
+-      "segment_hint": "",
+-      "query_type": "FINANCE_RECRUITMENT",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria company finance recruitment petrol station network",
+-      "segment_hint": "",
+-      "query_type": "FINANCE_RECRUITMENT",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria company finance manager hiring pharmacy chain restaurant group",
+-      "segment_hint": "",
+-      "query_type": "FINANCE_RECRUITMENT",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria company new supermarket branches expansion 2025 2026",
+-      "segment_hint": "",
+-      "query_type": "MULTI_BRANCH_EXPANSION",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria petrol station operator new stations commissioned 2025 2026",
+-      "segment_hint": "",
+-      "query_type": "MULTI_BRANCH_EXPANSION",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria FMCG distributor new warehouse depot expansion 2025 2026",
+-      "segment_hint": "",
+-      "query_type": "MULTI_BRANCH_EXPANSION",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria QSR restaurant chain new outlets expansion 2025 2026",
+-      "segment_hint": "",
+-      "query_type": "MULTI_BRANCH_EXPANSION",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria pharmacy chain new branches expansion 2025 2026",
+-      "segment_hint": "",
+-      "query_type": "MULTI_BRANCH_EXPANSION",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria diagnostic centre network new centres expansion 2025 2026",
+-      "segment_hint": "",
+-      "query_type": "MULTI_BRANCH_EXPANSION",
+-      "priority": "Signal"
+-    },
+-    {
+-      "query": "Nigeria logistics haulage company fleet depot expansion 2025 2026",
+-      "segment_hint": "",
+-      "query_type": "MULTI_BRANCH_EXPANSION",
+-      "priority": "Signal"
+-    }
+-  ]
+-}
++[
++  {
++    "query_id": "FMCG_DISTRIBUTOR__lagos",
++    "segment_code": "FMCG_DISTRIBUTOR",
+... diff truncated ...
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:02+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 588 bytes
+- **SHA-256:** `31660d7ad3cc3e669f98c0a8183b7247464e3a0ae4d0fe6da021fe2d0adf8ed3`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Content Capture
+
+No previous in-memory version was available for comparison.
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:03+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 2,086 bytes
+- **SHA-256:** `46d006d48bc785eecb7db33e96befc8f3b8402836104438ce2615c24abc5b95a`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -5,6 +5,21 @@
+       "query_id": "FMCG_DISTRIBUTOR__lagos",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__abuja",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__port_harcourt",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__kano",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:04+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 3,578 bytes
+- **SHA-256:** `a44f91953a098aad364d603ed12c15a77267283b7d0a23066003867d2811654b`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -20,6 +20,21 @@
+       "query_id": "FMCG_DISTRIBUTOR__kano",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__ibadan",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__onitsha",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:05+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 5,075 bytes
+- **SHA-256:** `51abbadf42f4d2ea87bad65743548ef60504f6b1dd1217327266bba08b5eb4bc`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -35,6 +35,21 @@
+       "query_id": "FMCG_DISTRIBUTOR__aba",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__benin_city",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__enugu",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__kaduna",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:05+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 6,592 bytes
+- **SHA-256:** `224214f9df7f190b5db28499b089163dd58e095ab49feef1d2bc3ec583aa8b2f`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -50,6 +50,21 @@
+       "query_id": "FMCG_DISTRIBUTOR__kaduna",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__lagos",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__abuja",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__port_harcourt",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:06+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 8,103 bytes
+- **SHA-256:** `5d70d9c47dfae16db6f98852c805be8a1781018039ba2472aae8de67442f2816`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -65,6 +65,21 @@
+       "query_id": "PETROL_STATION_NETWORK__port_harcourt",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__kano",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__ibadan",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__onitsha",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:07+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 9,615 bytes
+- **SHA-256:** `4ac1fc0f95dc76caa5c800fd15d81a15336d1e044d6ba503cf0d5fe72c78ea83`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -80,6 +80,21 @@
+       "query_id": "PETROL_STATION_NETWORK__onitsha",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__benin_city",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__enugu",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:08+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 11,117 bytes
+- **SHA-256:** `4e378986316f017f7955c08f9724482b036486be4212ff33f78b1806a6a9453a`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -95,6 +95,21 @@
+       "query_id": "PETROL_STATION_NETWORK__enugu",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__kaduna",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__lagos",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__abuja",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:09+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 12,622 bytes
+- **SHA-256:** `0e9824dda3eff07a634d9af382a9cf11d60fe81f913cbad22b2a26c590b21c98`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -110,6 +110,21 @@
+       "query_id": "RETAIL_SUPERMARKET__abuja",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__port_harcourt",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__kano",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__ibadan",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:10+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 14,124 bytes
+- **SHA-256:** `10c50d0c6e489fb7abb5fc427a56586cda2600c4f8c8a45f43f4106aaee7a0a4`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -125,6 +125,21 @@
+       "query_id": "RETAIL_SUPERMARKET__ibadan",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__onitsha",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__benin_city",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:11+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 15,613 bytes
+- **SHA-256:** `5b5ea138e31f88d71a0eee436fa2a9af56a7451e2d4dcc953183573ef7d4f08b`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -140,6 +140,21 @@
+       "query_id": "RETAIL_SUPERMARKET__benin_city",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__enugu",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__kaduna",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__lagos",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:12+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 17,090 bytes
+- **SHA-256:** `0d9e44f42db8fde6a725731d596ef0d05475827d90966e174ba138767749c2d3`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -155,6 +155,21 @@
+       "query_id": "QSR_GROUP__lagos",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__abuja",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__port_harcourt",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__kano",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:12+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 18,561 bytes
+- **SHA-256:** `951085095c2e464ebf1b008aafccbdd845b43003fd97999e0ebc56c21ed53571`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -170,6 +170,21 @@
+       "query_id": "QSR_GROUP__kano",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__ibadan",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__onitsha",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:13+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 20,037 bytes
+- **SHA-256:** `99d73d5b77a3d23cbc4b964f3c1a33fcec2fc95252567277d2ee9a91738ee4af`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -183,6 +183,21 @@
+     },
+     {
+       "query_id": "QSR_GROUP__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__benin_city",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__enugu",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "QSR_GROUP__kaduna",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:14+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 21,530 bytes
+- **SHA-256:** `9b47466ec5313eae58f3399a839c58768422b21c384479bb172df5b181046ae3`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -198,6 +198,21 @@
+     },
+     {
+       "query_id": "QSR_GROUP__kaduna",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__lagos",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__abuja",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__port_harcourt",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:15+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 22,520 bytes
+- **SHA-256:** `333c85f7285407b3064642df3800e544d1591afde5bfa6df53ffec5c7d93bf94`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -213,6 +213,16 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__port_harcourt",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__kano",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__ibadan",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:16+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 24,010 bytes
+- **SHA-256:** `d8045a015099cbb7234c144d7361fa5f85584e42217b306aee07153d96bbbdcb`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -223,6 +223,21 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__ibadan",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__onitsha",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__benin_city",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:17+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 25,001 bytes
+- **SHA-256:** `4808646d1b113d28ca1a3ba8d841534787ec70dde4dc75aef2bab86b55d57f7e`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -238,6 +238,16 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__benin_city",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__enugu",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__kaduna",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:18+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 26,503 bytes
+- **SHA-256:** `2db464487423d2245c8bd899c3e2ff15c0a973e563f9e81a29869ca99fde41b8`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -248,6 +248,21 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__kaduna",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__lagos",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__abuja",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__port_harcourt",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:19+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 27,499 bytes
+- **SHA-256:** `72497f8b412ca0facc41dfa20db6f8ab2547b8ee8b12e640f49e124d7afa8fda`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -263,6 +263,16 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__port_harcourt",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__kano",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__ibadan",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:20+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 28,495 bytes
+- **SHA-256:** `2fe2f98ec53bc2706c0ab99ba7212fef0ea6b4357270a7f593f4af205ea196b8`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -273,6 +273,16 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__ibadan",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__onitsha",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__aba",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:21+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 29,995 bytes
+- **SHA-256:** `8759b99f16f7c72ce5ec888fef986349cde648fda0aa2ac99318dcc13ccea319`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -283,6 +283,21 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__benin_city",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__enugu",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__kaduna",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:22+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 31,512 bytes
+- **SHA-256:** `d1bdefad442b209f2f0d8ab1c5126ebb1dbfa36122309a5db33f10a1b2233bbc`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -298,6 +298,21 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__kaduna",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__lagos",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__abuja",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__port_harcourt",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:23+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 32,518 bytes
+- **SHA-256:** `070be57a7277d440b655b9176397e3b390936cf4f53bfa7b75129b99ed88d36a`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -313,6 +313,16 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__port_harcourt",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__kano",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__ibadan",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:24+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 34,032 bytes
+- **SHA-256:** `44c2fcc25a6d330f2210eb4e3959a5cd00dfedd1e63ab32cd72cbad8b24432f2`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -323,6 +323,21 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__ibadan",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__onitsha",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__aba",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__benin_city",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:25+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 35,039 bytes
+- **SHA-256:** `826e482cdfcce71cb14ade1efd69539c428367cd24100a8b0498f176d76fad20`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -338,6 +338,16 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__benin_city",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__enugu",
++      "timestamp": "2026-11-28T08:12:01.683743+00:00",
++      "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__kaduna",
+       "timestamp": "2026-11-28T08:12:01.683743+00:00",
+       "error": "Gemini APIError (code=404): 404 NOT_FOUND. {'error': {'code': 404, 'message': 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).', 'status': 'NOT_FOUND'}}"
+     }
+```
+
+
+## File Created
+
+- **Detected:** 2026-11-28T09:12:25+01:00
+- **Path:** `account-discovery/evidence_register.json`
+- **Size:** 2 bytes
+- **SHA-256:** `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,2120 +1 @@
+-{
+-  "generated_at": "2026-11-27T12:45:30.845534+00:00",
+-  "model": "gemini-3.1-flash-lite",
+-  "approved_segments": [
+-    "FMCG Distributors",
+-    "Petrol Station Networks",
+-    "Retail Chains / Supermarkets",
+-    "QSR Groups",
+-    "Pharmacy Chains",
+-    "Logistics / Haulage",
+-    "Specialised Healthcare / Diagnostic Networks"
+-  ],
+-  "automated_signal_priorities": [
+-    "FINANCE_RECRUITMENT",
+-    "MULTI_BRANCH_EXPANSION"
+-  ],
+-  "search_failures": [],
+-  "sources": [
+-    {
+-      "id": "D00001",
+-      "title": "FMCG Distributions Ltd – –",
+-      "url": "https://fmcgdistribution.org",
+-      "domain": "fmcgdistribution.org",
+-      "snippet": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. u000bIf you are looking for a provider of efficient and wide- reaching distribution for your brand (s) in Nigeria, then you have come to the right place!",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:49.210107+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "FMCG® Distributions Ltd. offers a pan Nigerian logistics platform, delivering effective distribution that is trusted by market leading brand owners. If you are looking for a provider of efficient and wide- reaching distribution for your brand(s) in Nigeria, then you have come to the right place!",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00002",
+-      "title": "FMCG Distribution – Fortune Network Services",
+-      "url": "https://fortunenetworkservices.com/fmcg",
+-      "domain": "fortunenetworkservices.com",
+-      "snippet": "With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:49.210248+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Close (Authorized Distributor in Africa) At Fortune Network Services, we are proud to be recognized as a key distributor in Nigeria’s FMCG (Fast-Moving Consumer Goods) sector, delivering value and reliability across the supply chain. With strategic partnerships with top global producers and manufacturers such as Said A Food and other world-renowned brands, Fortune Network has built a robust distribution network that reaches wholesalers, retailers, supermarkets, and end-consumers across Nigeria. - Packaged Foods - Snacks - Non-Alcoholic Beverages - Alcoholic Beverages - Chocolates - Biscuits And many more everyday essentials Our diverse FMCG portfolio is backed by a strong logistics and distribution infrastructure, we ensure efficient warehousing, timely delivery, and market reach in both urban and rural regions. Our commitment to quality, speed, and customer satisfaction has positioned us as a top-tier distributor in Nigeria’s FMCG landscape. Whether you're a brand looking to penetrate the Nigerian market or a business in need of reliable product supply, Fortune Network Services is your trusted distribution partner. Contact Us info@fortunenetworkservices.com +(234) 017006350 No 4 Okunola Martins Close, Off Okotie Ebo street, Awolowo Road Ikoyi Lagos, Nigeria. Copyright 2022 by Fortune Group",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00003",
+-      "title": "Welcome to All Brands & Commodities Distribution Limited ...",
+-      "url": "http://abcd.com.ng",
+-      "domain": "abcd.com.ng",
+-      "snippet": "1 day ago · We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:49.210314+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "- Retail Distribution Experts We specialize in the distribution of top FMCG Brands in Nigeria. Our aim is to Support Clients deliver on their Revenue, Numeric Distribution and Market Share objectives. - Trade Professionals With our clear understanding of the trade structure, we offer our clients exciting distribution experience in a fragmented Trade such as Nigeria. - Fit-For-Channel Infrastructure We deploy Fit for Channel Direct-to-Retail infrastructures to ensure that channel and territory potentials are harnessed.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00004",
+-      "title": "Nigerian FMCG Distribution Company — P&E Distribution",
+-      "url": "https://pedistributions.com",
+-      "domain": "pedistributions.com",
+-      "snippet": "P&E Distribution is a Nigerian FMCG distributor headquartered in Ibadan, currently delivering to supermarkets and retail stores in Oyo, Ogun, Osun, Ondo and Lagos, and building towards a national network.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:49.210364+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Coverage is listed by state. Delivery to a specific town or address is confirmed by our sales team. Future expansion We plan to grow beyond our current states over time. Additional states will only be listed here once deliveries are confirmed. ABOUT P&E DISTRIBUTION Who We Are and Who We Serve P&E Distribution is a growing Nigerian FMCG distribution company headquartered in Ibadan, Oyo State. We are a distributor of Pamphills Yogurt and currently deliver directly to supermarkets and retail stores across Oyo, Ogun, Osun, Ondo and Lagos states. We supply businesses only and do not sell directly to consumers. Our long-term ambition is to become a leading FMCG distribution company across Nigeria. Currently serving five states, we will extend our distribution network state by state as capacity grows. Whether you’re a brand owner, retailer, or business partner, P&E Distribution is your reliable partner for market expansion — today in Oyo, Ogun, Osun, Ondo and Lagos, and growing across Nigeria. Stronger Partnerships Wider Market Reach Sustainable Growth",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00005",
+-      "title": "Euro Mega Atlantic Nigeria Ltd | Premier FMCG Distribution",
+-      "url": "https://euro-mega.net",
+-      "domain": "euro-mega.net",
+-      "snippet": "Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria.",
+-      "search_query": "Nigeria FMCG distributor company depots warehouses distribution network",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:49.210418+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Nigeria's Premier Distribution Network Powering the Nation's Supply Chain Euro Mega Atlantic Nigeria Ltd is a nationwide FMCG distribution powerhouse, managing extensive depot infrastructure and ensuring seamless logistics across Nigeria. Our Portfolio Featured Brands & Categories Household So Klin Premium Detergents & Household Cleaners Good Mama Clean Home, Happy Family Food Supreme Noodles Every Bite, Supremely Right Beverages Top Café Premium Coffee & Beverages 2014 Incorporated 4+ Major Brands Who We Are Modern Nigeria. Euro Mega Atlantic Nigeria Limited (EMANL) is a Sales and Distribution company for Non-Food and Food products. Incorporated in 2014 for the sales and distribution of fast-moving consumer goods, with its corporate headquarters in Lagos, Nigeria. Proud distributor of So Klin, Good Mama Detergent and also distributes Supreme Noodles and Top Café. - Extensive Depot & Warehouse Infrastructure - Nationwide Reach in Lagos, Abuja, Ibadan & Beyond - Comprehensive Sales Force Management Our Expertise Operational Excellence We provide end-to-end logistics solutions tailored for high-volume FMCG distribution. Strategic distribution networks ensuring timely delivery from factory to shelf across all major regions. Secure, climate-controlled storage facilities optimized for inventory turnover and preservation. Data-driven merchandising strategies and sales force management to maximize market penetration. We operate across key economic corridors to ensure speed and reliability. Get In Touch Ready to partner with Euro Mega Atlantic? Reach out to our sales team for a quote or distributor registration. 1, Henry Carr Street, Oba Akran, Ikeja, Lagos, Nigeria. Our Head Office Operational Status Active & Operational",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00006",
+-      "title": "LS Foods Limited | FMCG Food Distributor In Nigeria",
+-      "url": "https://lsfoodslimited.com",
+-      "domain": "lsfoodslimited.com",
+-      "snippet": "Authorised FMCG Food Distributor In Nigeria. With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:51.821497+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "With a growing network of depots, a fleet of delivery vehicles, and partnerships with top FMCG brands, we ensure no shelf goes empty and no customer goes unserved. LS Foods Limited is a leading food distribution company built on the foundation of trust, efficiency, and an unwavering commitment to quality. We connect top food manufacturing brands with wholesalers, retailers, supermarkets, and end consumers across Nigeria — ensuring that the right products reach the right people at the right time. Founded on the belief that every Nigerian household deserves access to quality, affordable food products, we have grown into a formidable force in the FMCG distribution sector. Our operations span multiple states, our partnerships span the best brands in the industry, and our promise is simple: consistent supply, fair pricing, and exceptional service — every time. To provide reliable, efficient, and cost-effective food distribution services, ensuring that quality FMCG products are consistently accessible to businesses and households across Nigeria. To be the most trusted and expansive FMCG distribution partner in Nigeria, bridging the gap between world-class manufacturers and the everyday consumer. Authentic, quality-assured products directly from the source. Integrated operations ensuring zero supply chain gaps. Full transparency and integrity in every transaction. Dedicated professionals serving your business with speed and accuracy. Four core service pillars that drive our operations and deliver value to our partners. 01 Bulk supply to traders, markets, and distributors with unmatched reliability. 02 Stocking supermarkets, shops, and kiosks with reliable, consistent inventory. 03 Large-volume order fulfilment and logistics for industrial and institutional clients. 04 Dedicated account support, after-sales follow-up, and trade relationship management. We partner with a diverse range of customers across the supply chain to ensure quality products reach every table. Supplying bulk quantities to distributors and major market hubs with unmatched reliability. Stocking neighborhood shops and kiosks with fast-moving, high-demand inventory. Delivering premium packaged goods to modern trade outlets and grocery marts. Ensuring families get fresh, nutritious, and affordable food staples every day. The Right Products. The Right Price. The Right Time — Every Time. Essential everyday food supplies sourced from trusted manufacturers and mills. Includes: - Flour & grains - Sugar & salt - Tomato products - Condiments High-quality cooking oils and kitchen essentials for households, retailers, and businesses. - Vegetable oil - Palm oil - Specialty cooking oils - Cooking ingredients Reliable packaged consumer goods for modern retail and everyday consumption. - Dairy products - Beverages - Packaged foods - Canned foods We collaborate with the world's leading FMCG brands to bring quality products to your shelves.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00007",
+-      "title": "List of Food Distribution Companies in Nigeria Ensuring Food ...",
+-      "url": "https://finelib.com/business/food/food-distribution",
+-      "domain": "finelib.com",
+-      "snippet": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:51.821573+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "On this page, you'll find a list of food distribution companies in Nigeria that handle the transportation and distribution of food products from producers to retailers and consumers. List your food distribution business to reach food producers and retailers seeking distribution services across Nigeria. | Food Distribution Ajao Food Services is a major distributor to many food production companies for retailers and consumers. KM2 CocaCola Road, Off Oju Ore Roundabout Station, Sango Ota, Ogun State Nigeria 0903 693 7618 Ammouri Foods specialises in the baking and distribution of snacks, breads and pastries and is lcated in Ogun State Nigeria. Fareast Mercantile Co. Limited is the makers and distributors of Similac, geisha, isomil, ovaltine and Heinz food products. 80B, Lafiaji Dolphin Estate, Dolphin Estate Eti Osa, Lagos Nigeria 0909 5325 236, 0909 5325 229 jollof.com, provides cup cakes, catering services & events management. Next International Nigeria Limited is a distributor of fast moving consumer goods in Nigeria with products in drinks and liquors, babies & kiddies products, frozen food, cosmetics, beverages and more. Opeyemi Foods is a major distributor to many food production companies for retailers and consumers. 22 Makera Road Kakuri, Kaduna South, Kaduna State Nigeria 0819 175 8306, 0819 175 8306, 0809 906 0670 Rafofoods Limited offers food manufacturing and distribution services on pando yam, wheat flour and rice in Nigeria. The Essential Organic Food Company is into the distribution of organic food products walnut, coca, cashew, vanilla almond milk and much more. Wigmore Wholesale offers distribution services in grocery, fruits & vegetables, toiletries and lots more. | |",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00008",
+-      "title": "Betty distribution | FMCG Food Distributor in Nigeria",
+-      "url": "https://bettydistribution.com",
+-      "domain": "bettydistribution.com",
+-      "snippet": "Welcome to Betty Distribution, we’re proud to be a reliable wholesale food distributor Nigeria, offering your favorite FMCG food products with fast delivery and consistent supply to wholesalers retailers and consumers.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:51.821628+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "top of page FOOD DISTRIBUTION HUB WELCOME TO HOME OF QUALITY FOOD PRODUCTS Who we are Betty Distribution is a reputable food distribution company focused on popular and upcoming consumable food brands. We have a robust route to market that ensures efficient Distribution availability and affordability. WHAT WE DO 01 WHOLESALE 02 RETAIL 03 TONNAGE SHIPMENT 04 CUSTOMER SERVICE VISION TO BE THE NUMBER ONE DISTRIBUTION COMPANY IN WEST AFRICA MISSION TO BE IN EVERY NEIGHBOURHOOD PROVIDING EXCEPTIONAL PRODUCT EXPERIENCE THAT EXCITE, STIMULATE AND SATISFY WITH EXCLUSIVE INNOVATIVE OFFERINGS IN DAILY FOOD NEEDS. VALUES EXCELLENCE SELF-DISCIPLINE RESULT ORIENTED INTEGRITY TEAMWORK CUSTOMER CENTRIC OUR PARTNERS bottom of page",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00009",
+-      "title": "Top 20 FMCG Companies in Nigeria in 2026 - Duplo",
+-      "url": "https://tryduplo.com/blog/top-20-fmcg-companies-in-nigeria",
+-      "domain": "tryduplo.com",
+-      "snippet": "Sep 16, 2026 · Nigeria's listed consumer goods sector crossed NGN 3.5 trillion in H1 2026. Here are the top 20 FMCG companies and how distributors can manage payments at scale.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:51.821680+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "The FMCG sector is a vital contributor to Nigeria’s GDP, being the fourth-largest sector in the economy. It creates employment for more than three million people. Nigeria’s consumer goods industry has continued to demonstrate resilience in 2026. The listed consumer goods sector crossed NGN 3.5 trillion in combined revenue in the first half of 2026, with the top 10 companies generating combined profits of NGN 601.74 billion during the period. BUA Foods alone accounted for 49.47% of that combined profit, recording NGN 292.26 billion in profit after tax and a net profit margin of 38.20%, the highest in the sector. The results reflect a sector that is learning to do more with less: reformulating products to incorporate local inputs, investing in operational efficiency, and building financial discipline into the distribution chain. For distributors working with these companies, the pressure on margins makes payment and cash flow management more consequential than ever. The various consumer goods companies in Nigeria have been broadly grouped into three categories: - Household care - Personal care - Food and beverages ‍The Current State of Nigeria’s FMCG Market Strong Profits Despite Flat Revenue Growth Nigeria’s top 10 listed consumer goods companies generated more than NGN 3.5 trillion in combined revenue in H1 2026 and NGN 601.74 billion in combined profit after tax. The growth is coming from cost controls, price increases, and operational efficiency rather than from increased consumer spending volumes. Revenue growth remained largely flat across many companies despite widespread price increases, indicating that volume pressure from weakening purchasing power is offsetting the benefit of higher prices per unit. Rising Credit Sales Exposure One of the most significant trends in Nigeria’s FMCG sector in 2026 is the surge in trade receivables. At Nestlé Nigeria, trade receivables surged almost fivefold to NGN 26.9 billion in Q1 2026 from NGN 5.4 billion in the same period of 2025. At NASCON Allied Industries, receivables represented more than 150% of quarterly revenue. Weakening consumer spending power is forcing FMCG companies to extend more credit to their distribution networks, which increases the pressure on distributors to manage collections and cash flow tightly. Local Sourcing and Cost Adaptation To cut the rising costs of imports, FMCG companies are reformulating products and shifting toward more local inputs. Unilever has pivoted to brands that incorporate more local sourcing. This trend is reducing forex dependency but requires distributors to stay close to product changes and adapt their sales positioning accordingly. Our FMCG Payments Playbook covers this extensively. Top 20 FMCG Companies in Nigeria As Africa’s largest consumer-goods producer, Nigeria has more than 100 listed FMCG companies. Selecting the top names from this list wasn’t easy. Using the criteria below, we narrowed it down to the final twenty. - Revenue - Product Range - Cross-country Penetration - The popularity of product range If you are looking for some of the best in this industry, these are the top 20 FMCG companies in Nigeria: - Dangote Group - Nestlé Nigeria Plc - BUA Foods Plc - Nigerian Breweries Plc - Unilever Nigeria Plc - Guinness Nigeria Plc - Cadbury Nigeria Plc - Flour Mills of Nigeria (FMN) - Honeywell Flour Mills Plc - PZ Cussons Nigeria Plc - NASCON Allied Industries Plc - FrieslandCampina Wamco Nigeria Plc - Dufil Prima Foods (Indomie) - Promasidor Nigeria Limited - Chi Limited - Coca-Cola HBC Nigeria Limited - Seven-Up Bottling Company - International Breweries Plc - Reckitt Benckiser Nigeria - UAC of Nigeria Plc Every month, new companies spring up, and existing ones release new products. Each has its own list of products, but how do you know which ones are the best for your distribution business? What stands them out among consumers? One word: Research! Take time to research each company thoroughly and understand how their products perform in your area. 👉 Read more: How to Start a Successful FMCG Distribution Business in Nigeria, Cost Control and Efficiency in FMCG Operations: 4 Strategies to Consider The Payment Challenge Every FMCG Distributor Knows Distributing for any of the companies above means collecting from dozens of retailers, paying principal suppliers on tight terms, and reconciling transactions that arrive without reference numbers throughout every working day. With trade receivables rising sharply across the sector, the pressure on distributors to collect efficiently and pay reliably has never been higher. Most Nigerian FMCG distributors are managing this across spreadsheets, multiple bank portals, and WhatsApp approval chains. A distributor collecting from 200 active retailers making two to three payments per month is managing 400 to 600 individual payment matching exercises every month. At 15 minutes per unmatched transfer, that is up to 150 hours of finance team time every month on a process that should be automatic. How FMCG Distributors Can Thrive in 2026 1. Embrace Digital Payment Solutions Modern distributors are adopting digital payment platforms that enable seamless transactions with retailers while providing real-time visibility into cash flow and outstanding receivables. With FMCG companies extending more credit across their distribution networks, having accurate real-time receivables data is no longer optional. For distributors operating as registered entities, NRS e-invoicing compliance is also now a mandatory part of doing business digitally. 2. Optimise Working Capital Management With high interest rates and rising credit sales exposure across the sector, efficient working capital management is critical. Focus on reducing Days Sales Outstanding through better credit management, negotiating favourable payment terms with principals, and leveraging technology for faster invoice processing and payment collection. 3. Data-Driven Decision Making Understanding sales patterns, inventory turnover, and retailer performance enables better decisions. Distributors who leverage analytics can optimise stock levels, identify high-performing products, and allocate resources more efficiently in a market where margins are thin and getting thinner. 4. Build Stronger Retailer Relationships Successful distributors are providing credit facilities to trusted retailers, offering merchandising support, and creating loyalty programmes to incentivise consistent purchases. In a marke",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00010",
+-      "title": "Fortunes Enterprises — Consumer Goods Wholesale Distributor ...",
+-      "url": "http://fortunesenterprises.com.ng",
+-      "domain": "fortunesenterprises.com.ng",
+-      "snippet": "Fortunes Enterprises is a consumer goods wholesale distributor in Nigeria. We purchase FMCG products in bulk from manufacturers and sell wholesale to retailers, supermarkets, shops, and open market traders.",
+-      "search_query": "Nigeria food beverage consumer goods distributor regional depots company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:51.821728+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Consumer Goods Wholesale Distributor · Nigeria goods wholesale. Fortunes Enterprises purchases fast-moving consumer goods (FMCG) in bulk from manufacturers and suppliers, then sells them at wholesale prices to retailers, supermarkets, shops, and open market traders across Nigeria. We buy consumer goods in bulk from FMCG manufacturers and authorised suppliers at competitive rates. Goods are received, verified, and stored in our organised multi-branch depots until ordered. We resell those goods at wholesale prices to retailers, traders, and businesses across Nigeria. Orders are delivered to our retail and business customers via our own fleet or collected from depot. Our Business Model Fortunes Enterprises is a consumer goods wholesale distribution company. We do not manufacture products. We purchase finished consumer goods in large quantities from FMCG manufacturers and authorised suppliers, store them in our warehouses, and resell them at wholesale prices to businesses that need them. 01 Fortunes Enterprises purchases consumer goods — including dairy products, beverages, food items, and household products — directly from manufacturers and authorised distributors in large quantities. 02 All purchased goods are received, inspected, and stored in our organised warehouses. We maintain stock across multiple branches to ensure consistent availability for our customers. 03 We sell these goods at wholesale prices to retailers, supermarkets, provision stores, pharmacies, kiosks, and open market traders who stock their shelves and sell directly to end consumers. 04 Orders placed by our retail customers are fulfilled from our warehouse stock and delivered to them via our own fleet or collected in-person from our depots. Who We Sell To Our customers are businesses, not individual consumers. We supply wholesale to: Supermarkets & Retail Stores Provision Stores & Kiosks Open Market Traders Sub-Distributors & Wholesalers Hotels, Restaurants & Canteens Institutional & Bulk Buyers Company Profile Fortunes Enterprises is a registered consumer goods wholesale distribution company based in Nigeria. Our business activity is the bulk purchase of fast-moving consumer goods (FMCG) — including dairy, beverages, food products, and household items — from manufacturers and authorised suppliers, and the subsequent wholesale resale of those goods to retailers, provision stores, supermarkets, and open market traders. We do not sell directly to individual consumers. Our customers are businesses and traders who purchase from us in quantity to supply their own customers. We operate from organised warehouses, maintain multi-branch stock across depots, and run a tracked delivery fleet to fulfil customer orders. [ Depot to Door ] Warehouse Stock received, verified, and logged by branch. Distribution Hub Orders consolidated and routed to the fleet. Retail Shelf Delivered on schedule, ready to sell. Partner Ledger We carry and distribute trusted FMCG names across dairy, beverages, and household categories. 01 Friesland Campina Dairy & Nutrition 02 Nestlé Food & Beverages 03 Promasidor Dairy & Beverages 04 Chi Limited Juice & Dairy 05 Dano Foods Dairy & Nutrition Product Categories These are the categories of FMCG products we purchase from manufacturers and resell wholesale to retailers and traders. Milk, milk powder, and nutrition brands for households and retailers. Juices, water, and soft drinks stocked across every depot. Pantry staples, seasoning cubes, and packaged food essentials. Soaps, detergents, and everyday household care products. Trusted baby food and care essentials for growing families. Biscuits, sweets, and snack brands moved in volume. Operations not a guess. Every branch runs on the same recorded process — so stock counts hold up and nothing moves unaccounted for. POS Point of Sale Every sale recorded the moment it happens, across every branch. GRN Goods Received Notes Incoming stock is checked and logged the moment it lands. TRF Stock Transfers Inventory moves between branches with a clear paper trail. PO Purchase Orders Restocking runs on approvals, not assumptions. VIS Multi-Branch Visibility Stock levels for every branch, visible from one place. RPT Reporting Sales, stock, and margin reports, ready when you need them. Why Fortunes On-schedule drops from depot to door, tracked end to end. Wholesale and retail rates set upfront, no surprises later. What's logged as available is what's actually on the shelf. One point of contact for every account, every order. Dispatch shelves stocked. Reach out for wholesale pricing, bulk orders, or a new distribution account. Warehouse [ Add your warehouse / office address ] Phone [ Add phone number ] Email [ Add email address ] Hours [ Add operating hours ]",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00011",
+-      "title": "Wholesale FMCG Distributor in Nigeria | DOPASS Company Ltd",
+-      "url": "https://dopasscompany.com",
+-      "domain": "dopasscompany.com",
+-      "snippet": "DOPASS Company Ltd is a leading FMCG wholesale and distribution company in Nigeria, supplying beverages, noodles, groceries, detergents and household products.",
+-      "search_query": "Nigeria FMCG wholesale distributor company official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "FMCG Distributors",
+-      "retrieved_at": "2026-11-27T12:36:54.482519+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Your Trusted FMCG Distribution Partner DOPASS COMPANY LIMITED is a multinational company incorporated in Nigeria under the Laws of the Federal Republic of Nigeria with RC number BN2657748 and whose registered office is located at No 77 Lagos Line, Etimedem Park Calabar, Cross River State, Nigeria. Our online store makes it easy to browse products, place orders, and request quotations for bulk purchases. Whether you are buying for your home, shop, or business, DOPASS Company Ltd is your dependable partner for quality products, convenient shopping, and exceptional service Reliable Distribution Services DOPASS COMPANY LIMITED is a key distribution company with a federal government authorized partnership franchise to: GUINNESS NIGERIA PLC- Guinness Malta can, Pineapple Smirnoff Ice, Orijin, more NIGERIA BREWERIES PLC- Heineken, 33 Export, Life, more CHECKERS AFRICA LIMITED- Checkers custard 3-in-1 milk, more ASPIRA- Viva Detergent: Viva 80g, viva 170g, more EXPAND GLOBAL INDUSTRIES LIMITED- Waw 80g, waw 60g, more MULTIPRO CONSUMER PRODUCTS LIMITED- INDOMIE : Super Pack Indomie , Hungry man, more PRIMERA FOODS NIGERIA LIMITED- Top cafe: 3 in 1 Tea, Supreme Noodles, more EUROMEGA ATLANTIC NIGERIA LIMITED- Good Mama Detergent, So Klin Detergent,more DARAJU INDUSTRIES LIMITED- Extreme Charcoal Toothpaste, Mymy Toothpaste, more MAMUDA CARE LIMITED- Mama Joy Detergent: Mama joy 85g, Mama joy 180, Mama joy 800g, More SHALINA HEALTHCARE NIGERIA LIMITED- Shaltoux, Epiderm Cream, more OUR COMPANY COVERAGE AREAS: 1. NIGERIAN 2. CAMEROON 3. GUINEA REPUBLIC 4. CHAD 5. GHANA 6+ Years of experience",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00012",
+-      "title": "Nigeria Petrol Station Companies - Top Players' List",
+-      "url": "https://mordorintelligence.com/industry-reports/nigeria-petrol-station-market/companies",
+-      "domain": "mordorintelligence.com",
+-      "snippet": "List of the top Nigeria Petrol Station companies based on extensive research conducted by Mordor Intelligence analysts and expert advisors that identified these brands to be the leaders and major players in the Nigeria Petrol Station sector.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:57.413743+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "MI Company Positioning Matrix: Nigeria Petrol Station Market Evaluation Parameters MI Matrix Go to MI Matrix MI Company Positioning Matrix The MI Company Positioning Matrix is a comprehensive framework designed to evaluate and position companies within a specific market segment based on two main dimensions: Market Influence and Organizational Agility. This framework helps stakeholders understand the relative positioning of companies based on their current market impact and their ability to adapt and thrive in a dynamic environment. The Matrix is divided into four quadrants that illustrate different strategic positions: - Market Titans (Upper Right Quadrant): Companies positioned here indicate robust market presence and strong adaptability to future trends. - Established Players (Lower Right Quadrant): These companies have strong current performance and potential for strategic adjustments to enhance flexibility. - Innovative Contenders (Upper Left Quadrant): Positioned with high agility, these companies are innovative and well-prepared for future opportunities, focusing on growth and expansion. - Aspiring Challengers (Lower Left Quadrant): Companies in this quadrant offer specialized products or services, emphasizing targeted strategies and unique market segments. MI Company Positioning Matrix: Nigeria Petrol Station Market Company Profiles | Company Profiles | | | |---|---|---| | Company | Market Influence Summary | Organizational Agility Summary | |---|---|---| | Market Titans | | | | TotalEnergies SE | Establishing comprehensive service offerings and highly consistent quality standards, with innovative energy solutions and sustainability initiatives. | Extensive use of streamlined processes and advanced technology to adapt quickly without sacrificing service quality, ensuring operational excellence. | | National Nigerian Petroleum Corporation | Strong governmental ties and pivotal role in the upstream and downstream markets, leveraging national infrastructure projects. | Efficient coordination among subsidiaries, utilizing robust infrastructure to navigate complex market conditions and maintain steady output. | | Sharon Group Nigeria | Emphasizes localized presence and customer engagement, while enhancing service delivery through regional partnerships and alliances. | Proactive decision-making supported by strong local networks, enabling effective resource allocation and rapid resolution of regional challenges. | | Oando PLC | Broadening product offerings while maintaining competitive pricing strategies to ensure favorable market standing. Strong brand loyalty among diverse consumer bases. | Efficient internal processes and cross-functional teams drive quick adaptation to changing conditions, while maintaining consistent service levels. | | MRS Holdings Ltd | Focused diversification in services with a stable operational base, creating a unique position through customized service options. | Fostering adaptive culture through training and development initiatives, ensuring resourceful response to evolving customer needs and market trends. | | Aspiring Challengers | | | | Almoner Petroleum and Gas Limited | Focusing on niche markets within regional boundaries with limited outreach. Opportunities focus on refining core offerings. | Responding to market demands through small-scale operations and focusing on incremental improvements. Exploring strategic partnerships for growth opportunities. | Get hard to find intelligence on your customers, suppliers, partners and competitors-backed with on-the-gorund-data. - In-depth company profiles - Segment level market shares - Strategy assessment and SWOT analysis - Product portfolio and pricing details - Identification and shortlisting of potential partners - Need analysis and unmet needs - Purchase and usage behavior - Partner/customer feedback and satisfaction Market Overview The Nigerian petrol station market continues to show strong dynamics even amidst evolving regulatory frameworks and shifting consumer behaviors. Key players such as TotalEnergies SE and the Nigerian National Petroleum Corporation (NNPC) are pivotal, leveraging their established infrastructure and extensive distribution networks to maintain significant market share. These companies benefit from economies of scale, which help in optimizing their revenue streams despite volatile petrol pricing in Nigeria. This scenario presents an attractive target for independent petroleum marketers seeking to carve out niche segments within the larger framework of the petrol station industry. With a diverse fuel distribution strategy, these marketers are focusing on localized products and services tailored to specific regions, thereby enhancing market competitiveness. Strategic Growth through Localized Expansion Companies like Sharon Group Nigeria and Oando Plc are pursuing strategic growth through targeted, localized expansion. The focus is on increasing petrol station growth in Nigeria by leveraging regional insights and consumer trends, thereby fueling their competitive edge in metropolitan and rural markets. This approach is particularly essential in addressing the varying fuel demands and preferences, notably across different tiers of Nigerian society and urban versus rural settings. By capitalizing on local competitive dynamics and streamlined distribution channels, these companies are achieving efficiencies that enhance their market value proposition. Regulatory Influence and Import Dynamics The downstream oil sector in Nigeria is experiencing significant shifts due to changing regulatory landscapes, impacting both domestic operations and international trade interactions. With fuel import regulations undergoing constant evaluation, businesses need to strategically align their operations to meet compliance standards while ensuring supply integrity. NNPC's role in regulating fuel supply chains in Nigeria is critical, influencing petrol station competition and impacting the strategic decisions of players like MRS Holdings Ltd and Almoner Petroleum and Gas Limited. Fuel Subsidies and Pricing Mechanisms The impact of fuel subsidies remains a perennial theme within the Nigeria petroleum sector analysis, with profound impacts on petrol pricing mechanisms and consumer behavior. Despite the challenges associated with subsidy adjustments, fuel pricing strategies are crucial for maintaining market equilibrium and driving industry sales. Considerations around these subsidies not only affect",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00013",
+-      "title": "Top 10 Trusted Filling Stations in Nigeria (2026) - Nigerian ...",
+-      "url": "https://nigerianqueries.com/filling-stations-in-nigeria",
+-      "domain": "nigerianqueries.com",
+-      "snippet": "Oct 6, 2026 · According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:57.413831+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Top 10 Trusted Filling Stations in Nigeria (2026) According to current data, Nigeria has more than 7,000 registered filling stations spread across the nation. While new gas and petrol outlets compete for a license to operate, the number is expected to rise yearly. With many popular petrol stations located on every major route in Nigeria, it can be daunting to know which of these filling stations in the country sell fuel at the original market price. These service stations can also be found in public places, particularly in urban areas. Because of its profitability, the oil and gas industry attracts many entrepreneurs. Based on where they are located in the country, several filling stations produce between ₦1 to ₦3 million per day. According to our analysis, starting a retail petrol station business in Nigeria today would cost around ₦70 million. Determining the right pumping station to refill your vehicle in Nigeria can be tough due to the large number of them. With fuel pump price sold at over ₦600 per litre, this information will assist you in determining which of Nigeria’s richest filling stations provide the best fuelling operations with this list of the country’s top fuel stations that are considered the best in the downstream sector. TOP 10 TRUSTED FILLING STATIONS IN NIGERIA (2026) The following are this year’s top rated renowned petrol filling stations in Nigeria’s downstream sector, in no particular order: OANDO FILLING STATION (NNPC) NNPC formerly (Oando) is a well-known Nigerian and one of Africa’s largest fuel stations. At least one Oando fueling station can be found in every Nigerian state. Oando has long been regarded as one of Nigeria’s greatest gas stations. Since its inception, Oando filling station has grown in popularity, with locations in all of the country’s major cities. Oando was previously known as ESSO, and it was founded in 1956. Oando’s significant stockholders include Adewale Tinubu and Omamofe Boyo. As a result, it is an independent oil and gas company. TOTAL FILLING STATION Total is without a doubt one of Nigeria’s wealthiest filling stations, with facilities in all 36 states. Total filling stations have been in operation in Nigeria for more than fifty years, with 600 stations presently in service across the country. The very first Total fueling station opened in Yaba, Lagos state, in 1956. Total aims to give high-quality products and excellent customer service. As a result, they are rendered MOBIL FILLING STATION Mobil is Nigeria’s third richest filling station, featuring a decent fuel meter. This is a well-known gas station and petrol station that may be found all throughout the country. ExxonMobil is a multinational firm that owns Mobil. In Nigeria’s South South states, such as Cross Rivers, Akwa Ibom, and Rivers, Mobil filling stations are more widespread. Other states where the stations can be found include Lagos, Imo, Delta, and others. CONOIL FILLING STATION Conoil has been operating independently in Nigeria for far more than 26 years. It was previously known as National Oil and Chemical Marketing Plc. The name was changed after Conpetro purchased the company in 2002. With headquarters in Victoria Island, Lagos State, the corporation is one of Nigeria’s largest oil and gas companies. Conoil filling stations sell gasoline, kerosene, diesel, aviation fuel, and low-pour fuel, among other things. NNPC FILLING STATION The lone government-owned service station on this list is the popular NNPC filling station. The Nigerian National Petroleum Commission (NNPC), which further administers the filling stations, is owned by the federal government. They have a higher obligation as more than merely a federal business to provide the best services to Nigerians. Even though it first began selling retail in 2000, NNPC has been around for a long time. Every state in Nigeria has a NNPC fueling station. There are 500 NNPC filling stations across the country. ADROVA FILLING STATION The Adrova fuel station was once home to Femi Otedola’s fabled Forte Oil, owned by millionaire Femi Otedola. Among other things, they sell PMS, diesel, aviation fuel, kerosene, and other lubricants. In Nigeria, there are over 450 Adrova filling stations located throughout the country. Filling stations operated by Adrova can be located in every state, and the corporation also has a significant presence in Ghana. PETROCAM FILLING STATION Petrocam filling stations are indeed very prevalent in Lagos. They can, however, be found in a few additional Nigerian states. Petrocam was established in 2004 and now has operations in Nigeria and other African countries. Petrocam filling stations sell gasoline, gasoline oil, kerosene, naphtha, lubricants, and greases. There are additional connections with energy firms in Europe and the Middle East. ZENON FILLING STATION Zenon, headquartered in Zenon, California, is a worldwide corporation. In Nigeria, the company’s regional headquarters are in Lagos, as are the majority of the company’s filling stations. The company was founded by Femi Otedola, who was formerly the chairman of Forte Oil. It is one of Nigeria’s leading filling stations, having been created in 2003. Zenon is a large firm that sells a variety of oil industry-related items. MRS FILLING STATION The MRS filling station is owned by MRS Holdings. It used to be known as Texaco, and before that, it was known as Chevron. The company, which was founded in 1969, is led by Patrice Albert and Marco Storari, among others. MRS has stores in all of Nigeria’s major cities. A number of high-profile enterprises receive fuel from the filling station. They also sell aircraft fuel and a wide range of lubricants. HEYDEN OIL FILLING STATION Heyden Petroleum Limited is also among the popular petrol filling stations in Nigeria that was incorporated as an independent Oil Trading Company in Nigeria and in the United Kingdom on December 30, 2001. They are involved actively in the downstream sector and Heyden filling stations can mostly be found in Lagos states and other southwestern parts of the country. CONCLUSION The following are the top 10 best filling stations in Nigeria. These are the recommended places to always make your vehicle refill. We hope that by knowing this information, you will be able to determine which fuel stations in the country provide the finest services.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00014",
+-      "title": "Top 10 Best Filling Stations in Nigeria (2026) - Nigerian Queries",
+-      "url": "https://nigerianqueries.com/best-filling-stations-in-nigeria",
+-      "domain": "nigerianqueries.com",
+-      "snippet": "Aug 24, 2026 · The company’s regional head office in Nigeria are in Lagos, and the most of the company’s filling stations are there as well. Femi Otedola, who was previously the chairman of Forte Oil, started the corporation.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:57.413902+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Top 10 Best Filling Stations in Nigeria (2026) With the fuel subsidy removed, popular filling stations are found on each and every major highway in Nigeria. According to available data, there are over 7,500 registered filling stations in Nigeria located in various states of the federation with the number set to increase as new gas and petrol stations scamper for license to operate. These service stations can as well be located in streets, especially in urban areas. Many business individuals, go into the oil and gas industry because of its profitability. Many filling stations make close to ₦1 to ₦3 million per day, depending on the area in which they are located in the country. From our research, it would cost about ₦70 million to start a retail fuel station business in Nigeria today, including licensing and equipment purchase. This kind of business is normally meant for the wealthy. Because Nigeria has so many pumping stations, finding the perfect one to refuel your vehicle may be difficult under this new fuel subsidy removal regime. With this list of Nigeria’s top fuel stations that are regarded as the best, this info will assist you in determining which richest filling stations in the country provide the optimum operations. 10 BEST FILLING STATIONS IN NIGERIA In no particular order, the following are Nigeria’s highly rated popular petrol filling stations this 2026: OANDO FILLING STATION (now NNPC) Oando has been one of Nigeria’s best petrol stations before it was acquired by NNPC retail. The filling station has gained popularity since it establishment and their stations are found in all the major cities in the country. ESSO was the previous name for Oando, which was created in 1956. Adewale Tinubu and Omamofe Boyo are two of Oando’s major shareholders. As a result, it is a self-contained oil and gas corporation. Oando (Ocean and Oil Limited) is a well-known Nigerian fuel station and one of Africa’s biggest. Day after day, the firm produces over 43,000 barrels of oil. Every state in Nigeria has at least 50 Oando filling station. TOTAL FILLING STATION Total is unquestionably one of the richest filling stations in Nigeria, with locations in all 36 states. Total filling stations have already been in operation in Nigeria for over fifty years and currently operate 600 stations around the country. In 1956, the very first Total filling station was opened in Yaba, Lagos state. Total strives to provide high-quality products and high customer satisfaction. This renders them one of Nigeria’s greatest filling stations. In addition to the United States, Total has operations in more than 130 countries. MOBIL FILLING STATION Mobil filling station is ranked as the third best richest filling stations in Nigeria with good fuel meter. This is a well-known petrol and gas station that sticks out across the country. Mobil is a division of ExxonMobil, a multinational corporation. They are active in Africa, Asia Pacific, Central America, the Caribbean, Europe, North America, and South America. Mobil filling stations are more common in Nigeria’s South South states, such as Cross Rivers, Akwa Ibom, and Rivers. Mobil filling stations can also be found in other states such as Lagos, Imo, Delta, and others. CONOIL FILLING STATION For much more than 26 years, Conoil has operated autonomously in Nigeria. National Oil and Chemical Marketing Plc was its previous name. As Conpetro bought the company in 2002, the name was altered. The corporation is one of Nigeria’s biggest oil and gas companies, with headquarters in Victoria Island, Lagos State. Conoil filling stations sells gasoline and kerosene, as well as diesel, aviation fuel, and low-pour fuel. Multiple accomplishments have been reached by the company since it began operations in Nigeria. NNPC FILLING STATION The popular NNPC filling station is the only government owned service station in this list. The federal government owns the Nigerian National Petroleum Commission (NNPC), which also operates the filling stations. As more than just a federal corporation, they have a greater responsibility to give the greatest services to Nigerian residents. NNPC has been here for a lengthy moment, although it only started selling retail in 2000. In Abuja and Lagos, the first NNPC fueling stations were established. In Nigeria, there is a NNPC filling station in every state. In total, 500 NNPC filling stations may be found throughout the country. NNPC sells a variety of products, including gasoline, diesel, kerosene, cooking gas, and fuel oil. ADROVA FILLING STATION The Adrova service station was originally home to billionaire Femi Otedola’s famed Forte Oil. As a result, the offices of the company are in Lagos. They sell PMS, diesel, aviation fuel, kerosene, and various lubricants, among other things. In Nigeria, there are approximately 450 Adrova filling stations spread across the country. Adrova filling stations can be found in every state, and the company also has a major presence in Ghana. Their main fuel reservoirs are in Lagos’ Apapa and Rivers State’s Onne. PETROCAM FILLING STATION In Lagos, Petrocam filling stations are very common. However, they can also be found in certain other Nigerian states. Petrocam was founded in 2004 and currently operates in Nigeria as well as other African countries. Gasoline, Gasoil, Kerosene, Naphtha, Lubricants, and Greases can all be purchased at a Petrocam filling station. Affiliations with oil companies in Europe and the Middle East are also in place. MRS FILLING STATION MRS Holdings owns the MRS filling station. It was previously known as Texaco, and prior to that, it was recognized as Chevron. Patrice Albert and Marco Storari, among others, are in charge of the company, which was created in 1969. MRS has retail locations in Nigeria’s main cities. The filling station also provides fuel to a number of high-profile businesses. They likewise offer aviation fuel and a variety of lubricants. RAINOIL LIMITED FILLING STATION In Nigeria’s oil and gas business, Rainoil is a well-known company. The company has been in existence since the early 90s, and commenced business as a petroleum products marketing company in March 1997. Rainoil Limited is a well integrated downstream company and a leading player in the Nigerian oil and gas industry. The Rainoil Group is made up of business operations that cuts across the downstream value chain. This ranges from retail sales, bulk storage, logistics and shipping petroleum product storage, distribut",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00015",
+-      "title": "BONGAS Global Synergy Limited | Energy Solutions Nigeria",
+-      "url": "https://bongasynergy.com",
+-      "domain": "bongasynergy.com",
+-      "snippet": "BONGAS Global Synergy Limited is Nigeria's premier indigenous energy company delivering comprehensive oil and gas solutions across the downstream value chain. NMDPRA-certified operations, nationwide coverage across all 6 geopolitical zones, and commitment to excellence since 2015. Specializing in fuel distribution, haulage & logistics, supply & trading, and retail station operations.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:57.413971+00:00",
+-      "evidence_type": "SEARCH_SNIPPET_ONLY",
+-      "content": "BONGAS Global Synergy Limited is Nigeria's premier indigenous energy company delivering comprehensive oil and gas solutions across the downstream value chain. NMDPRA-certified operations, nationwide coverage across all 6 geopolitical zones, and commitment to excellence since 2015. Specializing in fuel distribution, haulage & logistics, supply & trading, and retail station operations.",
+-      "extraction_error": "Download succeeded, but Trafilatura could not extract meaningful text."
+-    },
+-    {
+-      "id": "D00016",
+-      "title": "Nigeria Petrol Station Market - Size, Share & Industry Analysis",
+-      "url": "https://mordorintelligence.com/industry-reports/nigeria-petrol-station-market",
+-      "domain": "mordorintelligence.com",
+-      "snippet": "Aug 4, 2026 · Operators that secure long-term supply contracts with domestic refiners, embed retail technology, and prioritize underserved highway and northern corridors are positioned to outperform within the Nigeria petrol station market.",
+-      "search_query": "Nigeria petrol station network operator multiple filling stations company",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:57.414023+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Nigeria Petrol Station Market Analysis by Mordor Intelligence The Nigeria Petrol Station Market size is expected to increase from USD 20.88 billion in 2025 to USD 21.87 billion in 2026 and reach USD 28.17 billion by 2031, growing at a CAGR of 5.19% over 2026-2031. Deregulated pump prices, the September 2024 start-up of the 650,000 bpd Dangote Refinery, and expanding multi-fuel infrastructure underpin the growth trajectory of the Nigeria petrol station market.[1] Capital is flowing toward compressed natural gas (CNG) and liquefied petroleum gas (LPG) dispensing, digital payments, and food-service co-location as operators defend margins in the post-subsidy era. FX-driven cost volatility, urban e-mobility adoption, and policy uncertainty around fuel tariffs temper momentum yet have accelerated portfolio diversification. Operators that secure long-term supply contracts with domestic refiners, embed retail technology, and prioritize underserved highway and northern corridors are positioned to outperform within the Nigeria petrol station market. Key Report Takeaways - By fuel type, gasoline led with 65.1% of the Nigeria petrol station market share in 2025; LPG/CNG installations are forecast to expand at a 23.8% CAGR through 2031. - By service offering, fuel-only formats accounted for 50.5% of the Nigeria petrol station market size in 2025, while multi-energy hubs are advancing at a 26.2% CAGR to 2031. - By station format, traditional full-service outlets held 63.3% of the Nigeria petrol station market share in 2025; highway service plazas are projected to grow at a 7.5% CAGR between 2026 and 2031. - By end-user, retail consumers represented 59.7% of the Nigeria petrol station market size in 2025, and transport-logistics fleets are expanding at a 6.9% CAGR over the forecast period. Note: Market size and forecast figures in this report are generated using Mordor Intelligence’s proprietary estimation framework, updated with the latest available data and insights as of 2026. Nigeria Petrol Station Market Trends and Insights Drivers Impact Analysis* | Drivers Impact Analysis of Nigeria Petrol Station Market | | | | |---|---|---|---| | Driver | (~) % Impact on CAGR Forecast | Geographic Relevance | Impact Timeline | |---|---|---|---| | Rising vehicle ownership & middle-class growth | +1.2% | Lagos, Abuja, Port Harcourt | Medium term (2-4 years) | | Fuel-price deregulation attracting private capital | +1.5% | National | Short term (≤ 2 years) | | Expansion of road infrastructure | +0.8% | Lagos-Ibadan, Abuja-Kaduna, Niger Delta | Long term (≥ 4 years) | | Co-location with QSR & fintech services boosts non-fuel revenue | +0.6% | Lagos, Abuja, Kano, Port Harcourt | Medium term (2-4 years) | | National Gas Expansion Programme driving LPG/CNG pumps | +1.8% | Lagos, Abuja, nationwide depots | Short term (≤ 2 years) | | Modular refineries ensuring localized supply | +0.5% | Imo, Edo, Rivers | Long term (≥ 4 years) | | Source: Mordor Intelligence | | | | Rising Vehicle Ownership & Middle-Class Growth Nigeria’s registered vehicle fleet exceeded 11.6 million units in 2024, yet per-capita ownership sits below 60 vehicles per 1,000 people, indicating headroom for expansion as consumer credit and disposable income rise. Household final-consumption expenditure grew 3.8% year-on-year in Q3 2024, supporting personal-mobility spending even with inflation near 30%.[2] Lagos captures roughly 25% of national vehicle registrations, but tier-2 cities such as Ibadan, Benin City, and Kaduna offer higher growth potential due to lower station density and improving road networks. Operators focusing on land-banking in these secondary metros within the Nigeria petrol station market can secure favorable urban-planning approvals before land values adjust upward. As financing models mature, motorization in northern states is expected to converge with southern levels, broadening the addressable base for the Nigeria petrol station market. Fuel-Price Deregulation Attracting Private Capital The May 2023 subsidy removal eliminated an NGN 4 trillion annual fiscal burden and allowed pump prices to float with Brent and naira exchange rates, enabling transparent margins for the first time in decades. Pension funds and private equity subsequently financed roll-outs and acquisitions, exemplified by NNPC Retail’s December 2024 purchase of 380 Oando outlets that lifted its network above 1,000 stations. Dangote Refinery’s December 2025 move into direct retail at NGN 739 per liter undercut import parity by roughly 8%, forcing legacy importers to cede share. The October 2025 introduction of a 15% refined-product tariff highlighted regulatory volatility, yet operators are hedging risk through long-term offtake agreements with domestic refiners. Rapid capital deployment positions integrated players to capture volume and non-fuel spend within the Nigeria petrol station market. Expansion of Road Infrastructure Completion of the 127 km Lagos-Ibadan Expressway and Abuja-Kaduna upgrades reduced travel times by up to 40% and created demand for highway plazas offering fuel, food, parking, and EV charging. Service plazas can command margins 30% higher than standalone pumps by monetizing captive traffic and diversified revenue streams. The Second Niger Bridge has likewise spurred station development in Anambra and Delta, capitalizing on freight traffic doubling between Lagos and the east. Build-operate-transfer concessions approved by the Infrastructure Concession Regulatory Commission allow 25-year tenures, improving bankability for green-field highway assets. Operators that align site selection with toll-plaza locations and weigh-station nodes gain throughput advantages that reinforce the Nigeria petrol station market footprint. Co-Location with QSR & Fintech Services Boosts Non-Fuel Revenue TotalEnergies Marketing Nigeria’s integration of Café Bonjour, KFC, and Chicken Republic across 577 stations lifted food-service income to as much as 20% of site revenue in 2025. Digital payments, led by Flutterwave and Paystack, captured 43% of transactions, reducing cash-handling losses and enabling loyalty analytics. Non-fuel services carry gross margins of 20-25%, compared with 8-12% for fuel, cushioning stations against wholesale-price swings. Urban sites with daily throughput above 500 vehicles justify the capital intensity of kitchens and fintech kiosks, while rural outlets remain fuel-centric. The Nigeria petrol station industry increasingly treats f",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00017",
+-      "title": "Station Locator – NIPCO PLC",
+-      "url": "http://nipcoplc.com/station-locator.html",
+-      "domain": "nipcoplc.com",
+-      "snippet": "Find NIPCO fuel stations and LPG outlets near you across Nigeria. Search by state or product type.",
+-      "search_query": "Nigeria fuel retail company station locations official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:59.811646+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "430+ Retail Stations 27 States Covered 24/7 Operations 3 Product Types Station Finder Locate a NIPCO Outlet Near You Find your nearest NIPCO fuel station or LPG outlet. Filter by state or product type and get directions in one click. Fuel Station LPG Outlet Fuel + LPG Join our growing retail network. Get in touch with our dealership team to learn about franchise and dealership opportunities across Nigeria.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00018",
+-      "title": "Station Finder - TotalEnergies Marketing Nigeria",
+-      "url": "https://services.totalenergies.ng/find-us",
+-      "domain": "services.totalenergies.ng",
+-      "snippet": "Discover Total in Nigeria Service Stations to purchase fuel, diesel, lubricants and other energy products. You can also service your car at Total Quartz Auto Se.",
+-      "search_query": "Nigeria fuel retail company station locations official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:59.811715+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Skip to main content TotalEnergies Marketing Nigeria Search Service Stations Close Back Service Stations Station Finder Kerosene TouchPoint Services Fuel Price Our Commitments Bonjour and Cafe Bonjour Partner with Us Hello Solar Energy! Lubricants Close Back Lubricants Brands, Partnerships and Motorsports Back Brands, Partnerships and Motorsports Motorsports Brands Partnerships Engine oils Back Engine oils Engine Oil for Cars Back Engine Oil for Cars Quartz : keep your engine younger for longer Engine oil products Engine oil and guide and advices Engine Oils for Heavy Duty Engines Other Lubricants Lubricants Catalog Lubricant Distributors ANAC Oil Analysis Which lubricant for my vehicle? Quartz Lubricant innovation Our Cards Close Back Our Cards Our cards Back Our cards For individuals For professionals Membership TotalEnergies Card Mobility Card Plus (TemC+) Solar Solutions Close Back Solar Solutions Our Solar Lamps Benefits of Our Solar Lamps TotalEnergies Solar Home & Industrial Solutions Aviation Bitumen Football Close Back Football Competitions Back Competitions Road to TotalEnergies CAF AFCON, Côte d’Ivoire 2023 Competitions between national selections Competitions between clubs A look back at the TotalEnergies Women's CAN, Morocco 2022 Passion for football Back Passion for football Football Together x TotalEnergies Kids club Fun zone Download area TotalEnergies AFCON Jersey Photo Call About Us Close Back About Us TotalEnergies Group TotalEnergies Marketing Nigeria Plc Corporate Governance Board of Directors HSEQ Corporate Social Responsibility Community Grievance Management Publications Back Publications Financial Publications Whistle Blowing News Close Back News News Page Press Releases Search Help and Support TotalEnergies.com Launch search Search Close Breadcrumb ... Home Service Stations Station Finder Station Finder",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00019",
+-      "title": "NIPCO PLC – Fuelling Nigeria's Future",
+-      "url": "https://nipcoplc.com/nipco-homepage.html",
+-      "domain": "nipcoplc.com",
+-      "snippet": "Find the nearest NIPCO station to you. Over 400 branded NIPCO stations across Nigeria delivering quality petroleum products every day. 11,500+ MT storage capacity, 70+ skid stations, and a fleet of 200+ trucks powering clean cooking fuel access across Nigeria.",
+-      "search_query": "Nigeria fuel retail company station locations official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:59.811772+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "20+ Years of Excellence in Nigeria's Energy Sector 100x Share Price Growth From ₦10 to Over ₦1,000/Share About NIPCO PLC Energy Company NIPCO Plc is committed to meeting the needs of all stakeholders in the downstream sector of the Oil & Gas industry — providing quality petroleum storage and handling in a safe, friendly, and dignifying environment. To be Africa's leading integrated energy partner, delivering value across the entire oil and gas value chain — from upstream exploration and production to downstream distribution — and powering sustainable growth for Nigeria and beyond. To leverage our integrated upstream and downstream assets and strategic partnerships to deliver reliable energy solutions, optimize stakeholder value, drive Nigeria's energy security, and foster sustainable development in the communities we serve. NIPCO Plc is committed to integrated growth from upstream to downstream, expanding energy access throughout Nigeria, and delivering sustainable value through operational excellence, strategic partnerships, and responsible development. What We Do We touch Nigerian lives positively through our core business divisions. 85 million litres storage capacity powering Nigeria's fuel distribution network. Learn More Over 400 branded stations across Nigeria — fuelling communities nationwide. Learn More Among the biggest LPG storage facilities in Africa, supplying clean cooking fuel. Learn More Over 1,000,000 vehicles converted to CNG — driving Nigeria's clean energy transition. Learn More Expanding into exploration and production as part of our integrated energy strategy. Learn More Bringing affordable LPG dispensing directly to communities across Nigeria. Learn More Abuja Continental Hotel — NIPCO's flagship hospitality asset in Nigeria's Federal Capital Territory. Learn More Near You With over 400 stations across Nigeria, our interactive map lets you find the nearest NIPCO branded station from wherever you are. Stay Informed The Board recommends a dividend of N8.00 per ordinary share for FY2025. Check unclaimed dividends via Coronation Registrars.",
+-      "extraction_error": null
+-    },
+-    {
+-      "id": "D00020",
+-      "title": "Welcome to the Official Site of BOVAS Group - A leading ...",
+-      "url": "https://bovasgroup.com",
+-      "domain": "bovasgroup.com",
+-      "snippet": "BOVAS Group launches an ultramodern mega station that changes the way you fuel your car and more.",
+-      "search_query": "Nigeria fuel retail company station locations official website",
+-      "query_type": "ICP_DISCOVERY",
+-      "segment_hint": "Petrol Station Networks",
+-      "retrieved_at": "2026-11-27T12:36:59.811836+00:00",
+-      "evidence_type": "FULL_PAGE_EXTRACTION",
+-      "content": "Looking Ahead Welcome to an innovative and forward-thinking energy solutions company fuelling the economy and sustaining the environment. We are becoming a one-stop total energy giant. Superior Products We have always been known for quality services, superior and affordable products anywhere we place our foothold. BOVAS is committed to always providing better services. Superior Lube Oils We produce a variety of lubricants that are of international standards and trusted for superior engine performance. Our plant has a 40-million litre blending capacity per annum. Bulk Storage Facilities Our large storage fuel, lubes and gas facilities ensure that our communities never run out of energy. Our over-100-million fuel storage terminals have a high volume off-loading capacity of over 10 million litres per day. Super Teamwork What makes us unique is the culture and work ethic we adopt and improve upon. We strive hard and smart to make our customers and partners happy and satisfied. Making Great Impacts We are committed to touching more lives and impacting our communities positively as we continue to grow. BOVAS... fuelling Africa, sustaining the environment! Mrs. Victoria A. Samson Group Managing Director We offer you value of endless possibilities Our Vision Statement To be the most trusted energy service provider. Our Mission Statement To create positive impact in our world by providing sustainable energy that powers lives. Our Core Values Professionalism, Innovation, Excellence, Teamwork, Integrity & Empathy. BOVAS at a Glance The need for better, cleaner and more efficient energy is universal. At BOVAS, we are committed to pioneering better products, rendering superior services and pursuing innovative ways to meeting the energy needs of our environment. years of meritorious service in the downstream production and marketing of oil and gas products. litres of domestic and industrial lubricants processed, produced, marketed and sold yearly. dedicated employment generated, with well over 10,000 adhoc staff and indirect workers. Our Amazing Team Team Members We have amazing individuals with bright minds, extraordinary skills and with many years of professional experience who think out of the box, look beyond and are always poised to do extraordinary things. SamsonBoard Chairman SamsonGroup Managing Director SamsonDeputy Group Managing Director SamsonGroup Executive Director (Commercial) BelloChief Operations Officer OniwaiyeGroup Head Finance & Accounts AdeolaHead Finance & Accounts AwoyemiHead, Haulage Finance & Accounts AwojideHead, Internal Audit & Risk Management Our Commitment To Our Customers We at BOVAS, believe that our customers are the reason we are in business and we therefore strive to bring innovation and excellence to deliver excellent products and services for our customers at all times by sticking to our creeds. Doing Clients' Business We exist because of the needs of our esteemed clients who rely on us. Meeting Clients' Needs Because the customer has a need, therefore we have a job to do. Exceeding Expectations Due to customers high expectations, we must offer excellence. Preferred Clients' Choice Because the customer has a choice, we must be the better choice. Our Business Divisions We are your number one company for your energy needs. See an overview of our business divisions. Click on the link below to see the comprehensive list of our businesses that will be of interest to your organisation or household. Shipping We are always poised to deliver premium petroleum products for your energy needs. Bulk Storage Our strategic tank farms ensure continuous availability of petroleum products. Production We produce lubricants suitable for diverse domestic and industrial applications. Stations Our extensive and efficient network of oil and gas service stations spans across Nigeria. Making Great Impact Making Great Impact Powering Our Environment News Section Blog Posts Driving Towards a Greener Future: BOVAS Commissions Two New CNG Fuel Stations in Ibadan BOVAS Lubricants: Keeping Nigerian Engines Running Smoothly BOVAS Fuels Nigeria’s Aviation Ambitions with New State-of-the-Art ATK Facility Fueling Comfort and Convenience with Innovative Trailer Park How BOVAS Group is Revolutionising the Retail Fuel Station Industry with Its New Mega Station BOVAS Group Launches New Mega Fuel Retail Station in Abuja 5 Things To Do At The End Of Your Internship Completing the First Week at Your Internship 10 Questions To Ask in Your Internship Interview 7 Useful Tips To Know Before Your Internship X (Twitter) Feeds Day 4 at OTL Africa Downstream Energy Week 2026, and the conversations keep getting better. 🔥 Today at the BOVAS stand, we [highlight, e.g. welcomed more visitors, met industry partners, showcased our products and services], and we sat in on sessions shaping the future. Day 3 at OTL Africa Downstream Energy Week 2026 brought ideas, insight and valuable connections, and BOVAS Joined in the panel session, contributing to the conversation. Beyond the stage, the day was full of meaningful partnerships and networking at the BOVAS stand. Instagram Posts Follow and engage with us on Instagram.",
+-      "extraction_error": null
+... diff truncated ...
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:25+01:00
+- **Path:** `research/accounts/discovered_accounts.csv`
+- **Size:** 719 bytes
+- **SHA-256:** `419d72d2cd464f00f1b7e155dbf97e830d1e765e54100b465f2037705e231781`
+- **Previous path:** `research/accounts/discovered_accounts.csv.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -1,4 +1 @@
+-﻿Company Name,Company Domain,Company Website,Country,Operating Location,Segment,Segment Priority,Operating Status,Operating Model Evidence,ICP Evidence URL,ICP Evidence Summary,FMCG Warehousing Evidence,Trade Receivables Evidence,Station Count,Daily Reconciliation Evidence,ICP Qualification Status,Finance Recruitment Evidence,Finance Recruitment Source URL,Finance Recruitment Status,Expansion Evidence,Expansion Source URL,Expansion Status,Signal Combination,Signal Confidence,Commercial Angle,Company Enrichment Status,Contact Research Status,Human Review Status
+-Wigmore Trading,wigmoretrading.com,https://wigmoretrading.com/,Nigeria,Lagos,FMCG_DISTRIBUTOR,,Active,"Operates temperature-controlled, pallet-shelved warehousing in Lagos and provides distribution services to supermarkets and food businesses.",https://wigmoretrading.com/,"Company operates a 12,000 ft² warehouse in Lagos and provides distribution services to retail chains and food businesses.","Operates a 12,000 ft² warehouse in Lagos with temperature-controlled storage.","Not explicitly verified; company operates as a trade partner and distributor, but specific credit-based sales model evidence is missing.",,,Research Required,,,Not Detected,,,Not Detected,None,Unassessed,"Investigate how the finance function manages trade receivables, supplier payments, and collections across distribution operations.",Partial,Research Required,Pending
+-DOPASS Company Ltd,dopasscompany.com,https://dopasscompany.com/,Nigeria,"Calabar, Cross River State",FMCG_DISTRIBUTOR,,Active,FMCG wholesale and distribution company supplying beverages and noodles.,https://dopasscompany.com/,Company is a registered FMCG wholesale and distribution entity in Nigeria.,Not verified; website mentions wholesale and distribution but lacks specific evidence of multiple depots or significant warehousing.,Not verified.,,,Research Required,,,Not Detected,,,Not Detected,None,Unassessed,Investigate how the finance function manages collections and supplier payments in their wholesale distribution model.,Partial,Research Required,Pending
+-Zipline Nigeria,flyzipline.com,https://www.flyzipline.com,Nigeria,"Abuja, Cross River, Bayelsa, Lagos, Kaduna",Logistics & Haulage,Emerging,Active,Operates a network of distribution centers and flight operations for logistics and delivery services across multiple Nigerian states.,https://www.hotnigerianjobs.com/industry/123/,Company is actively recruiting for multiple logistics and distribution roles including 'Nest Lead (Distribution Center Lead)' and 'Warehouse Operator' across several states.,,,,,Qualified,Not detected in the provided source; recruitment is focused on logistics and operations.,https://www.hotnigerianjobs.com/industry/123/,Not Detected,"Recruiting for 'Head of Deployments, Africa' and 'Nest Lead (Distribution Center Lead)' for the North Central Region, indicating active expansion of distribution infrastructure.",https://www.hotnigerianjobs.com/industry/123/,Verified,Expansion Only,Strong,"Investigate how the expansion of distribution centers and deployment operations affects the company's logistics expenditure, driver-payment administration and working-capital requirements.",Partial,Research Required,Pending
++account_id,company_name,company_website,company_domain,company_description,country,city,industry,icp_segment,icp_priority,verified_operating_location_count,verified_branch_locations,branch_evidence,warehouse_and_depot_info,operating_infrastructure,location_verification_status,overall_qualification_status,mandatory_criteria,individual_criterion_verification_status,criterion_specific_evidence,anti_icp_checks,qualification_rationale,signal_name,signal_description,signal_verification_status,signal_source,signal_date,signal_relevance,source_urls,source_titles,evidence_dates,last_researched_date,research_confidence,human_review_status,contact_research_status,target_persona,suggested_buyer_role,enrichment_readiness
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:12:25+01:00
+- **Path:** `research/accounts/audit_non_qualified.csv`
+- **Size:** 719 bytes
+- **SHA-256:** `419d72d2cd464f00f1b7e155dbf97e830d1e765e54100b465f2037705e231781`
+- **Previous path:** `research/accounts/audit_non_qualified.csv.tmp`
+
+### Content Capture
+
+No previous in-memory version was available for comparison.
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:24:43+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,647 bytes
+- **SHA-256:** `f12bb6862270dfe0349b86324ebfa9fdd5e5e1d1f2cb0486a8a098e4dd4ba7af`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -14,7 +14,7 @@
+ load_dotenv()
+ 
+ RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+-DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-2.5-flash")
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini--flash")
+ 
+ 
+ class GeminiServiceError(RuntimeError):
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:24:45+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,650 bytes
+- **SHA-256:** `8b5cceced47078007d7edd1e7cd4970c9e97df89adb5c34de0af87d09eaa27a3`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -14,7 +14,7 @@
+ load_dotenv()
+ 
+ RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+-DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini--flash")
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-3.8-flash")
+ 
+ 
+ class GeminiServiceError(RuntimeError):
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:24:47+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,650 bytes
+- **SHA-256:** `8b5cceced47078007d7edd1e7cd4970c9e97df89adb5c34de0af87d09eaa27a3`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:24:51+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,650 bytes
+- **SHA-256:** `8b5cceced47078007d7edd1e7cd4970c9e97df89adb5c34de0af87d09eaa27a3`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:25:32+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,874 bytes
+- **SHA-256:** `02e07292f31b557cbb483a45b5c66f44a1957b29e866d3f55afc78f6f6e59a46`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -23,7 +23,7 @@
+ 
+ load_dotenv()
+ 
+-DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-2.5-flash")
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini--flash")
+ 
+ PROJECT_ROOT = Path(__file__).resolve().parent.parent
+ ICP_DOC_PATH = PROJECT_ROOT / "icp" / "icp.md"
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:25:36+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,877 bytes
+- **SHA-256:** `9fe6ab0ca4af2f18979619ff6029f47204fd062601f821ff1e64745accb05e8a`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -23,7 +23,7 @@
+ 
+ load_dotenv()
+ 
+-DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini--flash")
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-3.8-flash")
+ 
+ PROJECT_ROOT = Path(__file__).resolve().parent.parent
+ ICP_DOC_PATH = PROJECT_ROOT / "icp" / "icp.md"
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:25:40+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,877 bytes
+- **SHA-256:** `9fe6ab0ca4af2f18979619ff6029f47204fd062601f821ff1e64745accb05e8a`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:25:43+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,877 bytes
+- **SHA-256:** `9fe6ab0ca4af2f18979619ff6029f47204fd062601f821ff1e64745accb05e8a`
+
+
+## File Deleted
+
+- **Detected:** 2026-11-28T09:25:58+01:00
+- **Path:** `account-discovery/discovery_state.json`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:26:09+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 21,313 bytes
+- **SHA-256:** `e9a947c826930ffa9cdceed2f47377181268887647def9a82a73d1c57d16d229`
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:27:19+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 764 bytes
+- **SHA-256:** `32199a627779197db4948bda350a54111fd1fb0799950b7dcb74f84b67bfe8f5`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Content Capture
+
+No previous in-memory version was available for comparison.
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:28:28+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 1,437 bytes
+- **SHA-256:** `4ac4fc4c3b0bb6fc8140cb0f0ea0031c72bbab8b138a20820579fad098cea9be`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -5,6 +5,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__lagos",
+       "timestamp": "2026-11-28T08:26:09.280604+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__abuja",
++      "timestamp": "2026-11-28T08:26:09.280604+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:29:38+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 2,118 bytes
+- **SHA-256:** `09404a26d0fd0e881718acead0c37e7138a06e49e5be71b38bb6c6d68f50eaa0`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -10,6 +10,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__abuja",
+       "timestamp": "2026-11-28T08:26:09.280604+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__port_harcourt",
++      "timestamp": "2026-11-28T08:26:09.280604+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:30:48+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 2,790 bytes
+- **SHA-256:** `f0273f28a7ecd5b8f6dc9a567c8700b213db2fe2804f18e5c0a42d0bd63fd422`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -15,6 +15,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__port_harcourt",
+       "timestamp": "2026-11-28T08:26:09.280604+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__kano",
++      "timestamp": "2026-11-28T08:26:09.280604+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:31:56+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 3,464 bytes
+- **SHA-256:** `94cd6baaab390533a3d662c93608478723006c1d3c1a217d8c3c4ecec8d668e7`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -20,6 +20,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__kano",
+       "timestamp": "2026-11-28T08:26:09.280604+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__ibadan",
++      "timestamp": "2026-11-28T08:26:09.280604+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:33:07+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 4,139 bytes
+- **SHA-256:** `2a11646817b5f9fa6ce6dfe4c44edf7b6a99ed6a30e0a1a9bb8d8ab629b69f17`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -25,6 +25,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__ibadan",
+       "timestamp": "2026-11-28T08:26:09.280604+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__onitsha",
++      "timestamp": "2026-11-28T08:26:09.280604+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:35:54+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,882 bytes
+- **SHA-256:** `06a928aa068924d9b02e1caffd30b49285417a481c0286ef470df5aff4f2d90a`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -23,7 +23,7 @@
+ 
+ load_dotenv()
+ 
+-DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-3.8-flash")
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-3.1-flash-lite")
+ 
+ PROJECT_ROOT = Path(__file__).resolve().parent.parent
+ ICP_DOC_PATH = PROJECT_ROOT / "icp" / "icp.md"
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:35:59+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,882 bytes
+- **SHA-256:** `06a928aa068924d9b02e1caffd30b49285417a481c0286ef470df5aff4f2d90a`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:36:14+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,655 bytes
+- **SHA-256:** `2f513bb9528751c94c0d9134fd9cab18d3f684ef56176552a0af307407e6ebe0`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -14,7 +14,7 @@
+ load_dotenv()
+ 
+ RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+-DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-3.8-flash")
++DEFAULT_MODEL = os.getenv("GEMINI_DISCOVERY_MODEL", "gemini-3.1-flash-lite")
+ 
+ 
+ class GeminiServiceError(RuntimeError):
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:36:17+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,655 bytes
+- **SHA-256:** `2f513bb9528751c94c0d9134fd9cab18d3f684ef56176552a0af307407e6ebe0`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:36:20+01:00
+- **Path:** `tools/gemini_helper.py`
+- **Size:** 6,655 bytes
+- **SHA-256:** `2f513bb9528751c94c0d9134fd9cab18d3f684ef56176552a0af307407e6ebe0`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:36:24+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,882 bytes
+- **SHA-256:** `06a928aa068924d9b02e1caffd30b49285417a481c0286ef470df5aff4f2d90a`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:38:28+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 21,313 bytes
+- **SHA-256:** `e9a947c826930ffa9cdceed2f47377181268887647def9a82a73d1c57d16d229`
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:39:39+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 4,812 bytes
+- **SHA-256:** `9e4a7d03ec03ee74ca95337906d4205e865473dd4b8cf600319822716fff6381`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -30,6 +30,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__onitsha",
+       "timestamp": "2026-11-28T08:26:09.280604+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__lagos",
++      "timestamp": "2026-11-28T08:38:28.595143+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:40:50+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 5,485 bytes
+- **SHA-256:** `d27f909566d398b96ae1faa5c91f0ee171c2ad017e8a80720daf6f47c2084e96`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -35,6 +35,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__lagos",
+       "timestamp": "2026-11-28T08:38:28.595143+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__abuja",
++      "timestamp": "2026-11-28T08:38:28.595143+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:41:58+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 6,166 bytes
+- **SHA-256:** `d4e0072c1fe92c6d342cebbcb2204f1d80b52ee965e3c0dc7d3e1c28f65e800b`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -40,6 +40,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__abuja",
+       "timestamp": "2026-11-28T08:38:28.595143+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__port_harcourt",
++      "timestamp": "2026-11-28T08:38:28.595143+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:43:09+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 6,838 bytes
+- **SHA-256:** `b6f3079010eeaf4e8cd106976bdcc8e9745b624e2aab00da3a7b50c46c750393`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -45,6 +45,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__port_harcourt",
+       "timestamp": "2026-11-28T08:38:28.595143+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__kano",
++      "timestamp": "2026-11-28T08:38:28.595143+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:44:18+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 7,512 bytes
+- **SHA-256:** `3e6b11138b1252f8c40b78b82903bb2b9a7e92e00b059c166326d7e04fc72871`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -50,6 +50,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__kano",
+       "timestamp": "2026-11-28T08:38:28.595143+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__ibadan",
++      "timestamp": "2026-11-28T08:38:28.595143+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:45:28+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 8,187 bytes
+- **SHA-256:** `4247fe0b0b6ab6a38f4eb5034c5bdea341263077cceef180c80e3c64aba7ca98`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -55,6 +55,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__ibadan",
+       "timestamp": "2026-11-28T08:38:28.595143+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__onitsha",
++      "timestamp": "2026-11-28T08:38:28.595143+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:50:23+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,883 bytes
+- **SHA-256:** `7e547501e7c1c7068befa7fb56fd585bb39d2ac878e0c14c0a7f6a518d23da35`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -623,7 +623,7 @@
+         model_name=model_name,
+         prompt=prompt,
+         use_search=True,
+-        use_maps=True,
++        use_maps=False,
+         lat_lng=(lat, lng),
+     )
+ 
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:51:11+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,883 bytes
+- **SHA-256:** `7e547501e7c1c7068befa7fb56fd585bb39d2ac878e0c14c0a7f6a518d23da35`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:51:14+01:00
+- **Path:** `tools/discover_accounts.py`
+- **Size:** 53,883 bytes
+- **SHA-256:** `7e547501e7c1c7068befa7fb56fd585bb39d2ac878e0c14c0a7f6a518d23da35`
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T09:51:34+01:00
+- **Path:** `account-discovery/discovery_queries.json`
+- **Size:** 21,313 bytes
+- **SHA-256:** `e9a947c826930ffa9cdceed2f47377181268887647def9a82a73d1c57d16d229`
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:52:41+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 8,860 bytes
+- **SHA-256:** `13993b8cc2ee06f4590294911aaeed86cd3a3dbb0ce2edeaa843b99a1675f6ce`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -60,6 +60,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__onitsha",
+       "timestamp": "2026-11-28T08:38:28.595143+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__lagos",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:53:50+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 9,533 bytes
+- **SHA-256:** `3894218558f07cb71e32d5e8cceb2e88c77983b56d056e672c17a3bd710956df`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -65,6 +65,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__lagos",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__abuja",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:55:00+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 10,214 bytes
+- **SHA-256:** `f5fc90b55d9123cf040942ae18513f73ebc0ff763c91e0f5472826d7485c3a21`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -70,6 +70,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__abuja",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__port_harcourt",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:56:10+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 10,886 bytes
+- **SHA-256:** `2089471348eb059b1d3a55f074346652666e142fcbfd1113776f840d112cdce9`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -75,6 +75,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__port_harcourt",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__kano",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:57:18+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 11,560 bytes
+- **SHA-256:** `782ed69e98bb7290c66c940a35f3380c499242c30e00e35b919275e3156ddeaa`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -80,6 +80,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__kano",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__ibadan",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:58:24+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 12,235 bytes
+- **SHA-256:** `59165410a915d2c740b4982a22fd16b0bee0a3edcb293435d64cb9d840dd9405`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -85,6 +85,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__ibadan",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T09:59:37+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 12,906 bytes
+- **SHA-256:** `e51b560a9a95a347674f738e914bc8627ab39513a9e3506af15bf49f3906aefe`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -90,6 +90,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__onitsha",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__aba",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:00:47+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 13,584 bytes
+- **SHA-256:** `f5989a5aeac28b03d9ea05bef7f34f72945864605253e733d34f7b561c95a57d`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -95,6 +95,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__aba",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__benin_city",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:01:53+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 14,257 bytes
+- **SHA-256:** `dd4b3cda72ec1bf8029731d57b83650a806bb5d9ff3696f642832d1baa7fe593`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -100,6 +100,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__benin_city",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__enugu",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:02:58+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 14,931 bytes
+- **SHA-256:** `794f7867724a98931428577014ed1164a554462f8425bdc13486b0b04c703a4e`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -105,6 +105,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__enugu",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "FMCG_DISTRIBUTOR__kaduna",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:04:03+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 15,610 bytes
+- **SHA-256:** `6ceddd07eefdfd065a903845a8b93a49baf6b7067b356761ce3d1c0adf44120b`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -110,6 +110,11 @@
+       "query_id": "FMCG_DISTRIBUTOR__kaduna",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__lagos",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:05:09+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 16,289 bytes
+- **SHA-256:** `edf8970baa8b99c74dc25d3b6eda9949e55bbf958889c7761e1722c879bedc20`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -115,6 +115,11 @@
+       "query_id": "PETROL_STATION_NETWORK__lagos",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__abuja",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:06:14+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 16,976 bytes
+- **SHA-256:** `dbd1772bbc7ca743bcc30e9bcb362df8201d6afc3deb005826237e402473e35f`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -120,6 +120,11 @@
+       "query_id": "PETROL_STATION_NETWORK__abuja",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__port_harcourt",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:07:19+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 17,654 bytes
+- **SHA-256:** `91b5abb8841c72468e095c990d57477b68b7009023f072f5b586a65776ba1d68`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -125,6 +125,11 @@
+       "query_id": "PETROL_STATION_NETWORK__port_harcourt",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__kano",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:08:25+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 18,334 bytes
+- **SHA-256:** `b309ef30ed85bcec5bbc57e0c0a4bbddbe07de2b05c48b866753f77254de2d5a`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -130,6 +130,11 @@
+       "query_id": "PETROL_STATION_NETWORK__kano",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__ibadan",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:09:31+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 19,015 bytes
+- **SHA-256:** `ea36a87673fa54314cf6fcb49b78ea8b94998e1f8baddd6df82999e0f961f2c7`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -135,6 +135,11 @@
+       "query_id": "PETROL_STATION_NETWORK__ibadan",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:10:38+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 19,692 bytes
+- **SHA-256:** `13903e3be1f2e134fe1cdaea651d5ee5fd5a11d1e8fa95115f89ee32d968f4e9`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -140,6 +140,11 @@
+       "query_id": "PETROL_STATION_NETWORK__onitsha",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__aba",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:11:43+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 20,376 bytes
+- **SHA-256:** `31d4fb3a1694100ede3b601a862ae726aee1fd5f506f9f4c8a5e005f69e01cc6`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -145,6 +145,11 @@
+       "query_id": "PETROL_STATION_NETWORK__aba",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__benin_city",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:12:48+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 21,055 bytes
+- **SHA-256:** `7160a6748b0a414078c38536c388dedeaef8c66604034e5d993233f841d339cf`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -150,6 +150,11 @@
+       "query_id": "PETROL_STATION_NETWORK__benin_city",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__enugu",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:13:53+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 21,735 bytes
+- **SHA-256:** `9ac558a3d1995e7fcc1f9de9681258fe7af009bedb876dc857fa9f9027338a9e`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -155,6 +155,11 @@
+       "query_id": "PETROL_STATION_NETWORK__enugu",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PETROL_STATION_NETWORK__kaduna",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:14:59+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 22,410 bytes
+- **SHA-256:** `b23696ffa41cb3080a6052f9335458c7ee19f505f800e264d94946b952f1a823`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -160,6 +160,11 @@
+       "query_id": "PETROL_STATION_NETWORK__kaduna",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__lagos",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:16:05+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 23,085 bytes
+- **SHA-256:** `56e4858a60e7e396ccde8d7a5c976d08ef5b8a77b6c498b86006d92635de2452`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -165,6 +165,11 @@
+       "query_id": "RETAIL_SUPERMARKET__lagos",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__abuja",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:17:11+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 23,768 bytes
+- **SHA-256:** `bd5247b4107625a9d7b60ddb9091fc4a2234cf3edd8a1f4af8aa287003acbcda`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -170,6 +170,11 @@
+       "query_id": "RETAIL_SUPERMARKET__abuja",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__port_harcourt",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:18:16+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 24,442 bytes
+- **SHA-256:** `ac9594aa9bd0ff13e62d76c9bd80199e68b9709285551fdeae654d857043e665`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -175,6 +175,11 @@
+       "query_id": "RETAIL_SUPERMARKET__port_harcourt",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__kano",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:19:22+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 25,118 bytes
+- **SHA-256:** `d226811f8a0fd63aeb321585f49d3b4839dba66e67b1755c1451d9f9fa73fa6a`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -180,6 +180,11 @@
+       "query_id": "RETAIL_SUPERMARKET__kano",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__ibadan",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:20:27+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 25,795 bytes
+- **SHA-256:** `263b07b9a1da2ef433b130fb5f9bba7022d570c971c1da77a1f5b7f2dfaadf75`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -185,6 +185,11 @@
+       "query_id": "RETAIL_SUPERMARKET__ibadan",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+   ],
+   "accounts": {},
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:21:33+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 26,468 bytes
+- **SHA-256:** `65db075efb47de4399cfa2ced6264d7f7a7a1992339d11fc576c65755197c0f9`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -188,6 +188,11 @@
+     },
+     {
+       "query_id": "RETAIL_SUPERMARKET__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__aba",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:22:39+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 27,148 bytes
+- **SHA-256:** `dab2a56418e352990213c1be85bb2d1dc07c6a55a9f20798c9325146ea03ea89`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -193,6 +193,11 @@
+     },
+     {
+       "query_id": "RETAIL_SUPERMARKET__aba",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__benin_city",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:23:44+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 27,823 bytes
+- **SHA-256:** `c3b5facba126f0878e608bea4b56ff5a720e5a0ccdfb259bcfd7727fb7cd9398`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -198,6 +198,11 @@
+     },
+     {
+       "query_id": "RETAIL_SUPERMARKET__benin_city",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__enugu",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:24:49+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 28,499 bytes
+- **SHA-256:** `b50b19ab278841f80f4cbb41aa14b1089a7df613457f3251c85dd752fb1a14f8`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -203,6 +203,11 @@
+     },
+     {
+       "query_id": "RETAIL_SUPERMARKET__enugu",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "RETAIL_SUPERMARKET__kaduna",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:25:55+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 29,165 bytes
+- **SHA-256:** `cc0335eb116d7992fc1d1059013d350ce45d0072d1793f6a589ec904caa13ba4`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -208,6 +208,11 @@
+     },
+     {
+       "query_id": "RETAIL_SUPERMARKET__kaduna",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__lagos",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:27:00+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 29,831 bytes
+- **SHA-256:** `7ead9eb790d83cdbf6bf4358d6993f7f3cde1eaa304a990e8ca0890f2192d156`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -213,6 +213,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__lagos",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__abuja",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:28:06+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 30,505 bytes
+- **SHA-256:** `2f79c35a9bfd133357b4df5e7ed86f1e04d18880cee4aa664bb065773d78d693`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -218,6 +218,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__abuja",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__port_harcourt",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:29:11+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 31,170 bytes
+- **SHA-256:** `0d9f7b2f8cbe3a2e592b9a03afb2798f09da456cf38cc75415194c765da61981`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -223,6 +223,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__port_harcourt",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__kano",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:30:17+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 31,837 bytes
+- **SHA-256:** `98e98d594bbb1151211fa34fc42559a021152bca8fe1532563c1e331fb7bed54`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -228,6 +228,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__kano",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__ibadan",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:31:22+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 32,505 bytes
+- **SHA-256:** `f900b8ecafd67c3697a36eeb4592c854c7d1842e9b37083739dd62fdcd83d9cf`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -233,6 +233,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__ibadan",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__onitsha",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:32:28+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 33,169 bytes
+- **SHA-256:** `1f53575b9529ba26f89700c273a756964741cdb84df263eb93ee671f7b9260c1`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -238,6 +238,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__aba",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:33:33+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 33,840 bytes
+- **SHA-256:** `2bce20226fe1c5043fae3542d0f7c3fa838aceae2260ceb8866ad2e38f0278ef`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -243,6 +243,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__aba",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__benin_city",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:34:38+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 34,506 bytes
+- **SHA-256:** `c07f3ad8f97e0da53ccac1fcac019d0ea517886a5ac452f9e211d22aaadcb5e5`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -248,6 +248,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__benin_city",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__enugu",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:35:43+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 35,173 bytes
+- **SHA-256:** `945338003acf10251f73e8b9abaa66aa3d3ce849592878ff5c04b85063b0b60b`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -253,6 +253,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__enugu",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "QSR_GROUP__kaduna",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:36:48+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 35,844 bytes
+- **SHA-256:** `bce816a9ee2f67fcef92912dc0625c95cc7d7fe5e3cf655693e34af0c4d6eea2`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -258,6 +258,11 @@
+     },
+     {
+       "query_id": "QSR_GROUP__kaduna",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__lagos",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:37:53+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 36,515 bytes
+- **SHA-256:** `a0e21628b87356986ccf93da87076056c662d562baaf17724f0ca467896ee50a`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -263,6 +263,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__lagos",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__abuja",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:38:59+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 37,194 bytes
+- **SHA-256:** `d07c24ce59aa8246ddc21fb4a0e5193cc85bebcb4dde777619ad6e1861930bb2`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -268,6 +268,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__abuja",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__port_harcourt",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:40:07+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 37,864 bytes
+- **SHA-256:** `545a0f6fdd2a80b8018c1fa4a7fcbec1fcbf7b4a7b83a09848de73f631119a00`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -273,6 +273,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__port_harcourt",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__kano",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:41:12+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 38,536 bytes
+- **SHA-256:** `e03c7aa9ad067a76142c3a114ed2ae9b114e46d0e8f6cb7057c2124807bd8c89`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -278,6 +278,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__kano",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__ibadan",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:42:17+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 39,209 bytes
+- **SHA-256:** `1c21493341431f7eeb999bf3b2d9a98e9a425d43c3494a86631c7a5bc4443bc3`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -283,6 +283,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__ibadan",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__onitsha",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:43:22+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 39,878 bytes
+- **SHA-256:** `a654ebfefa3743879056dbe40ea3d478648166fc4c97137cb22c605bef7c8095`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -288,6 +288,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__aba",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:44:27+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 40,554 bytes
+- **SHA-256:** `442b0fafbde7f51c37797b22f50ea4b6f118b7a8be32644c3dd2650e21d36ffc`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -293,6 +293,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__aba",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__benin_city",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:45:32+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 41,225 bytes
+- **SHA-256:** `b952e6866aad1d773a5ef73aece5dd8043daf7f56a7746dedc2f2c13d409aa22`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -298,6 +298,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__benin_city",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__enugu",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:46:36+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 41,897 bytes
+- **SHA-256:** `c69ccaf16e117673f42f9f9ed29700889dc1b762de740ef0d520ddf0ec47a4b0`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -303,6 +303,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__enugu",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "PHARMACY_CHAIN__kaduna",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:47:42+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 42,571 bytes
+- **SHA-256:** `ec7aa6fc793b99f115b161a6fadc8ffb8a24b883ffebc98750c9fc700d8b4a41`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -308,6 +308,11 @@
+     },
+     {
+       "query_id": "PHARMACY_CHAIN__kaduna",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__lagos",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:48:47+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 43,245 bytes
+- **SHA-256:** `023eaeab2bb88fe20928ef2b453b236a6bc038d1de7ab69a944af94ef2cce524`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -313,6 +313,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__lagos",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__abuja",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:49:52+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 43,927 bytes
+- **SHA-256:** `d9a3ea7f5ac579976b7aa3550837b381d80c12ec48908c1bf9ecaf4f8e2efaa0`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -318,6 +318,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__abuja",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__port_harcourt",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:51:00+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 44,600 bytes
+- **SHA-256:** `768fcbf51ed01abcdb0048e7b479eab20e10859b024ef68ace27b8af7e99bac7`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -323,6 +323,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__port_harcourt",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__kano",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:52:06+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 45,275 bytes
+- **SHA-256:** `8411015c65b1bca688f6a2b82036b978737679148c2874699b6f910235982c99`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -328,6 +328,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__kano",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__ibadan",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:53:12+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 45,951 bytes
+- **SHA-256:** `f907397d1244f372612632f78ef53f536aa13dcd583cb044bd13aa390bf616f1`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -333,6 +333,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__ibadan",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__onitsha",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:54:17+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 46,623 bytes
+- **SHA-256:** `2d389d7a5b83fff3ce55eca30176f27c4c776e9f73470715d8b771871d8c3678`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -338,6 +338,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__aba",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:55:23+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 47,302 bytes
+- **SHA-256:** `9558661077e32ffeed2ab4a9134eb7f24f277fbf2358460a46bd7b43aa0c863e`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -343,6 +343,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__aba",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__benin_city",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:56:29+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 47,976 bytes
+- **SHA-256:** `73074bb32e4a73c1548e3a23ba34adca3ebaa4c0b1709e08567871973457b612`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -348,6 +348,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__benin_city",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__enugu",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:57:35+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 48,651 bytes
+- **SHA-256:** `b9924edd890e11ac45fc065ac2eff689a49bc6ab900f0f0ad722e25efbafce38`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -353,6 +353,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__enugu",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "LOGISTICS_HAULAGE__kaduna",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:58:40+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 49,330 bytes
+- **SHA-256:** `cc6b9464a80f744202a0ee787526251c0fcbbbb9b47e7d848a88e59d585eda8e`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -358,6 +358,11 @@
+     },
+     {
+       "query_id": "LOGISTICS_HAULAGE__kaduna",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__lagos",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T10:59:47+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 50,009 bytes
+- **SHA-256:** `0c62c460d3e82614939cabb05a7b9225fe07a00ff276fba1fc746e1918d403c1`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -363,6 +363,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__lagos",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__abuja",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:00:52+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 50,696 bytes
+- **SHA-256:** `b0803371d1b1f16a6bfe484360aa19dbdf9fadf2637bfef12cc16ea3f3776152`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -368,6 +368,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__abuja",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__port_harcourt",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:01:58+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 51,374 bytes
+- **SHA-256:** `5439c0bc26ecf14bac66977cdbfbffca877775fbd2a3851623d985e5311ccf03`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -373,6 +373,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__port_harcourt",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__kano",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:03:03+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 52,054 bytes
+- **SHA-256:** `b23be13918c4f7bfa499c28743e86f4722db8a1f7306b239c73a0d6957bae66a`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -378,6 +378,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__kano",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__ibadan",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:04:08+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 52,735 bytes
+- **SHA-256:** `520de0dfcd862bbc9b68aab1a471810befd033b12536be85633473b8ebceec39`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -383,6 +383,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__ibadan",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__onitsha",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:05:13+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 53,412 bytes
+- **SHA-256:** `8fa84ff75003d4214572c9d744e8dbb2ee171cec6d61b2f13bfed70cb79c37d0`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -388,6 +388,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__onitsha",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__aba",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:06:19+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 54,096 bytes
+- **SHA-256:** `a87039b5e31f9b91a2d39040a28c6f80c69e7f0e3d6649f70fa5039f8842c3f2`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -393,6 +393,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__aba",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__benin_city",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:07:24+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 54,775 bytes
+- **SHA-256:** `0e1282e4d4e61f502a0151f50ccf6f326812e9e5a7991729d9c751a75334ad6b`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -398,6 +398,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__benin_city",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__enugu",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:08:30+01:00
+- **Path:** `account-discovery/discovery_state.json`
+- **Size:** 55,455 bytes
+- **SHA-256:** `b10c85e5056cb9bbec6410f3a8e85584464c83104f8a4f6f5dead6dd0001a867`
+- **Previous path:** `account-discovery/discovery_state.json.tmp`
+
+### Text Change
+
+```diff
+--- previous
++++ current
+@@ -403,6 +403,11 @@
+     },
+     {
+       "query_id": "HEALTHCARE_DIAGNOSTICS__enugu",
++      "timestamp": "2026-11-28T08:51:34.478023+00:00",
++      "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
++    },
++    {
++      "query_id": "HEALTHCARE_DIAGNOSTICS__kaduna",
+       "timestamp": "2026-11-28T08:51:34.478023+00:00",
+       "error": "Gemini APIError (code=429): 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. ', 'status': 'RESOURCE_EXHAUSTED', 'details': [{'@type': 'type.googleapis.com/google.rpc.Help', 'links': [{'description': 'Learn more about Gemini API quotas', 'url': 'https://aistudio.google.com/docs/rate-limits'}]}]}}"
+     }
+```
+
+
+## File Modified
+
+- **Detected:** 2026-11-28T11:08:30+01:00
+- **Path:** `account-discovery/evidence_register.json`
+- **Size:** 2 bytes
+- **SHA-256:** `4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945`
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:08:30+01:00
+- **Path:** `research/accounts/discovered_accounts.csv`
+- **Size:** 719 bytes
+- **SHA-256:** `419d72d2cd464f00f1b7e155dbf97e830d1e765e54100b465f2037705e231781`
+- **Previous path:** `research/accounts/discovered_accounts.csv.tmp`
+
+
+## File Moved
+
+- **Detected:** 2026-11-28T11:08:30+01:00
+- **Path:** `research/accounts/audit_non_qualified.csv`
+- **Size:** 719 bytes
+- **SHA-256:** `419d72d2cd464f00f1b7e155dbf97e830d1e765e54100b465f2037705e231781`
+- **Previous path:** `research/accounts/audit_non_qualified.csv.tmp`
+

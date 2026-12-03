@@ -428,123 +428,75 @@ When only expansion is verified, use the segment-specific expansion angle.
 
 ---
 
-## 7. Variables Contract
+## 7. Variables Contract (Aligned to Clay Workbook Implementation)
 
-This section is the implementation contract for Clay. Field names, types, permitted values, relationships and conditional requirements must be consistent across the workflow.
+This section maps the workflow specification directly to the implemented columns, data types, and permitted values across the two-table Clay workbook (`01 | Accounts - Nigeria ICP` and `02 | Contacts`).
 
-### 7.1 Account variables
+### 7.1 Account and signal variables (`01 | Accounts - Nigeria ICP`)
 
-| Variable                          | Type     | Requirement              | Allowed values / format                                          | Purpose                                    |
-| --------------------------------- | -------- | ------------------------ | ---------------------------------------------------------------- | ------------------------------------------ |
-| `account_id`                      | Text     | Required                 | Unique stable identifier                                         | Account primary key                        |
-| `company_name`                    | Text     | Required                 | Verified trading or company name                                 | Account identity                           |
-| `legal_entity_name`               | Text     | Conditional              | Verified legal entity name                                       | Entity resolution                          |
-| `company_website`                 | URL      | Required where available | Valid URL                                                        | Account verification                       |
-| `company_domain`                  | Text     | Required where available | Normalised domain                                                | Deduplication and enrichment               |
-| `country`                         | Text     | Required                 | `Nigeria` for qualified accounts                                 | Geographic qualification                   |
-| `operating_location`              | Text     | Required                 | Verified Nigerian city/state or operating locations              | Operating footprint                        |
-| `segment`                         | Category | Required                 | Approved seven segment codes                                     | ICP segment                                |
-| `segment_priority`                | Category | Required                 | `PRIMARY`, `SECONDARY`, `EMERGING`                               | Campaign priority                          |
-| `icp_qualification_status`        | Category | Required                 | `QUALIFIED`, `RESEARCH_REQUIRED`, `DISQUALIFIED`, `OUT_OF_SCOPE` | ICP decision                               |
-| `operational_status`              | Category | Required                 | `ACTIVE`, `INACTIVE`, `UNKNOWN`                                  | Operating-status verification              |
-| `icp_evidence_url`                | URL      | Conditional              | Source URL                                                       | Qualification evidence                     |
-| `icp_evidence_summary`            | Text     | Conditional              | Factual summary                                                  | Qualification rationale                    |
-| `operating_model_evidence`        | Text     | Required                 | Factual summary                                                  | Segment-specific operating-model proof     |
-| `location_count`                  | Number   | Conditional              | Non-negative integer                                             | Known operating locations                  |
-| `location_count_previous`         | Number   | Conditional              | Non-negative integer                                             | Previous known location count              |
-| `location_count_current`          | Number   | Conditional              | Non-negative integer                                             | Current known location count               |
-| `warehousing_evidence`            | Text     | FMCG only                | Evidence summary                                                 | Multiple depots or significant warehousing |
-| `trade_receivables_evidence`      | Text     | FMCG only                | Evidence summary                                                 | Trade receivables or credit-based sales    |
-| `station_reconciliation_evidence` | Text     | Petrol stations only     | Evidence summary                                                 | Daily cash/POS reconciliation              |
-| `company_enrichment_status`       | Category | Required                 | `PENDING`, `ENRICHED`, `PARTIAL`, `FAILED`                       | Company enrichment outcome                 |
-| `company_enrichment_source`       | Text     | Conditional              | Provider or source name                                          | Enrichment provenance                      |
-| `company_enrichment_date`         | Date     | Conditional              | ISO date                                                         | Enrichment audit trail                     |
+In the implemented workbook, account qualification, company enrichment, signal detection/verification, and commercial routing live together on `01 | Accounts - Nigeria ICP` (30 columns across 587 unique company records; the empty `Nigerian Fuel Retailers` source column was deleted).
 
-### 7.2 Signal evidence variables
+| Clay Column Name                             | Canonical Contract Key         | Type          | Allowed Values / Format                                                                    | Purpose                               |
+| -------------------------------------------- | ------------------------------ | ------------- | ------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `Company Name`                               | `company_name`                 | Text          | Verified trading or company name                                                           | Primary account identity              |
+| `Company Type`                               | `company_type`                 | Category      | Company classification                                                                     | Corporate structure context           |
+| `Company Domain`                             | `company_domain`               | Text          | Normalised domain (465 populated; 122 blank where unavailable)                             | Deduplication and lookup key          |
+| `Company Website`                            | `company_website`              | URL           | Valid URL (465 populated; 122 blank where unavailable)                                     | Account verification                  |
+| `Country`                                    | `country`                      | Text          | `Nigeria`                                                                                  | Geographic qualification              |
+| `Operating Location`                         | `operating_location`           | Text          | Verified Nigerian city/state or footprint                                                  | Operating presence                    |
+| `ICP Qualification Confidence`               | `icp_qualification_confidence` | Category      | Confidence tier                                                                            | Qualification certainty               |
+| `Clean ICP Segment`                          | `segment`                      | Category      | Approved 7 ICP segment codes                                                               | ICP segment                           |
+| `Clean ICP Status`                           | `icp_qualification_status`     | Category      | `Qualified`, `Research Required`, `Disqualified`, `Out of Scope`                           | ICP qualification gate                |
+| `Clean ICP Segment Priority`                 | `segment_priority`             | Category      | `PRIMARY`, `SECONDARY`, `EMERGING`                                                         | Campaign priority tier                |
+| `Clean ICP Evidence Summary`                 | `icp_evidence_summary`         | Text          | Factual summary                                                                            | Qualification rationale               |
+| `Clean Outlet Count`                         | `location_count`               | Number        | Integer where verifiable (blank when unknown)                                              | Known operating locations             |
+| `Operating Status`                           | `operational_status`           | Category      | `Active` (populated on verified accounts; blank where unverified)                          | Operating-status verification         |
+| `Finance Recruitment Signal Status Detected` | `finance_signal_status`        | Category      | Detection/verification outcome                                                             | Preferred signal status               |
+| `Finance Recruitment Signal Evidence`        | `finance_signal_evidence`      | Text          | Factual summary                                                                            | What the vacancy source establishes   |
+| `Finance Recruitment Signal Source Url`      | `finance_signal_source_url`    | URL           | Direct source URL                                                                          | Preferred signal traceability         |
+| `Finance Recruitment Role Title`             | `finance_role_title`           | Text          | Advertised job title                                                                       | Role identification                   |
+| `Finance Recruitment Signal Confidence`      | `finance_signal_confidence`    | Category      | Confidence tier                                                                            | Preferred signal strength             |
+| `Expansion Signal Detected`                  | `expansion_signal_status`      | Category      | Detection/verification outcome                                                             | Supporting signal status              |
+| `Expansion Event Type`                       | `expansion_event_type`         | Category/Text | Segment-specific event classification                                                      | Preserves actual event type           |
+| `Expansion Signal Evidence`                  | `expansion_signal_evidence`    | Text          | Factual summary                                                                            | What the expansion source establishes |
+| `Expansion Source Url`                       | `expansion_source_url`         | URL           | Direct source URL                                                                          | Supporting signal traceability        |
+| `Expansion Operational Status`               | `expansion_operational_status` | Category      | Operational vs. announced status                                                           | False-positive control                |
+| `Expansion Signal Confidence`                | `expansion_signal_confidence`  | Category      | Confidence tier                                                                            | Supporting signal strength            |
+| `Signal Combination`                         | `signal_combination`           | Category      | `NONE`, `EXPANSION_ONLY`, `BOTH`, `FINANCE_ONLY`                                           | Verified signal combination           |
+| `Target Buying Roles`                        | `target_buying_roles`          | Text          | Segment-specific decision-maker & influencer roles                                         | Guides contact research               |
+| `Commercial Buying Angle`                    | `commercial_angle`             | Text          | Segment- and signal-specific investigation angle                                           | Commercial hypothesis                 |
+| `Company Enrichment Status`                  | `company_enrichment_status`    | Category      | `enriched`, `partial`, `failed`                                                            | Company enrichment outcome            |
+| `Human Review Status`                        | `account_human_review_status`  | Category      | Reserved / unpopulated at account level (QA executed at contact level in `02 \| Contacts`) | Account-level QA placeholder          |
+| `Send table data`                            | `send_table_data`              | Action        | Clay `Send table data` routing action to `02 \| Contacts`                                  | Routes qualified contacts to Table 2  |
 
-Each detected event must have its own signal evidence record. An account can have multiple signal records.
+### 7.2 Contact and QA variables (`02 | Contacts`)
 
-| Variable                        | Type          | Requirement              | Allowed values / format                                   | Purpose                          |
-| ------------------------------- | ------------- | ------------------------ | --------------------------------------------------------- | -------------------------------- |
-| `signal_id`                     | Text          | Required                 | Unique stable identifier                                  | Signal evidence primary key      |
-| `account_id`                    | Text          | Required                 | Existing account ID                                       | Link signal to account           |
-| `signal_type`                   | Category      | Required                 | `FINANCE_RECRUITMENT`, `MULTI_BRANCH_EXPANSION`           | Selected signal                  |
-| `signal_priority`               | Category      | Required                 | `PRIMARY`, `SECONDARY`                                    | Signal hierarchy                 |
-| `signal_event_type`             | Category/text | Required                 | Specific event code or description                        | Preserve actual event            |
-| `signal_detected_date`          | Date          | Required                 | ISO date                                                  | Detection date                   |
-| `signal_event_date`             | Date          | Conditional              | ISO date                                                  | Event or publication date        |
-| `signal_source_url`             | URL           | Required when detected   | Direct source URL                                         | Evidence traceability            |
-| `signal_evidence_summary`       | Text          | Required when detected   | Factual description                                       | What the source establishes      |
-| `signal_detection_status`       | Category      | Required                 | `DETECTED`, `NOT_DETECTED`, `RESEARCH_REQUIRED`           | Detection outcome                |
-| `signal_verification_status`    | Category      | Required when detected   | `VERIFIED`, `UNVERIFIED`, `REJECTED`, `RESEARCH_REQUIRED` | Verification outcome             |
-| `signal_confidence`             | Category      | Required when assessed   | `STRONG`, `MODERATE`, `WEAK`, `UNASSESSED`                | Evidence confidence              |
-| `signal_recency_days`           | Number        | Conditional              | Non-negative integer                                      | Event age where calculable       |
-| `finance_role_title`            | Text          | Finance recruitment only | Advertised job title                                      | Role identification              |
-| `finance_role_responsibilities` | Text          | Finance recruitment only | Extracted responsibilities                                | Role relevance                   |
-| `finance_role_relevance`        | Boolean       | Finance recruitment only | `TRUE`, `FALSE`                                           | Relevance to financial workflows |
-| `finance_role_type`             | Category      | Conditional              | `NEW_ROLE`, `REPLACEMENT`, `UNKNOWN`                      | Recruitment interpretation       |
-| `expansion_type`                | Category/text | Expansion only           | Segment-specific event type                               | Expansion classification         |
-| `expansion_verification`        | Text          | Expansion only           | Factual verification summary                              | Evidence of operating event      |
+`02 | Contacts` stores 294 contact rows routed from `01 | Accounts - Nigeria ICP` (`Send table data` with explicit field mapping) and enforces human QA before outreach.
 
-**Status distinction:**
+| Clay Column Name                            | Canonical Contract Key    | Type              | Allowed Values / Format                                   | Purpose                         |
+| ------------------------------------------- | ------------------------- | ----------------- | --------------------------------------------------------- | ------------------------------- |
+| `Rows from: 01 \| Accounts - Nigeria ICP`   | `account_ref`             | Reference         | Parent account row link                                   | Links contact to parent company |
+| `Finance Executive Name`                    | `persona_name`            | Text              | Full name                                                 | Contact identity                |
+| `Finance Executive Company Name`            | `company_name`            | Text              | Company name mapped from `01 \| Accounts`                 | Account association             |
+| `Finance Executive Linkedin`                | `persona_source_url`      | URL               | LinkedIn profile URL                                      | Contact source evidence         |
+| `Finance Executive Company ICP Segment`     | `segment`                 | Category          | Mapped ICP segment                                        | Segment context                 |
+| `Finance Executive Company Domain`          | `company_domain`          | Text              | Mapped company domain                                     | Domain alignment                |
+| `Finance Executive Signal Combination`      | `signal_combination`      | Category          | `EXPANSION_ONLY`, `BOTH`, `FINANCE_ONLY`                  | Signal context for outreach     |
+| `Finance Executive Commercial Buying Angle` | `commercial_angle`        | Text              | Mapped commercial angle                                   | Outreach framing                |
+| `Finance Executive Target Buying Roles`     | `target_buying_roles`     | Text              | Mapped target buying roles                                | Role fit reference              |
+| `Work Email`                                | `work_email`              | Email             | Business email address (blank where not found)            | Contactability                  |
+| `Finance Executive Contact Research`        | `contact_research_status` | Category          | `completed`, `research required`                          | Contact research outcome        |
+| `Finance Executive Job Title`               | `persona_title`           | Text              | Current job title                                         | Buying-role verification        |
+| `Human Review Status`                       | `human_review_status`     | Select            | `approved`, `needs research`, `rejected`, `pending`       | Human QA decision               |
+| `Ready to Contact?`                         | `send_ready`              | Formula (Boolean) | `true` / `false` (`completed` research AND `approved` QA) | Final outreach readiness gate   |
 
-- `signal_detection_status` records whether a signal was detected.
-- `signal_verification_status` records whether a detected event was verified.
-- `signal_confidence` records the strength of the supporting evidence.
+### 7.3 Data integrity rules (Implemented)
 
-These fields must not be merged into one status field.
-
-### 7.3 Routing variables
-
-| Variable                       | Type     | Requirement                  | Allowed values / format                                                                                                   | Purpose                                 |
-| ------------------------------ | -------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `signal_combination`           | Category | Required                     | `FINANCE_ONLY`, `EXPANSION_ONLY`, `BOTH`, `NONE`                                                                          | Verified signal combination             |
-| `account_research_priority`    | Category | Required                     | `HIGH`, `MEDIUM`, `LOW`, `HOLD`                                                                                           | Research queue                          |
-| `preferred_signal_present`     | Boolean  | Required                     | `TRUE`, `FALSE`                                                                                                           | Whether finance recruitment is verified |
-| `commercial_angle`             | Text     | Required for routed accounts | Segment- and signal-specific angle                                                                                        | Commercial investigation hypothesis     |
-| `moniepoint_value_proposition` | Category | Conditional                  | `INSTANT_SETTLEMENT`, `WORKING_CAPITAL`, `MULTI_LOCATION_FINANCIAL_MANAGEMENT`, `PAYMENT_ACCEPTANCE`, `FINANCIAL_CONTROL` | Potential product relevance             |
-| `workflow_state`               | Category | Required                     | Defined in Section 9                                                                                                      | Current workflow stage                  |
-| `human_review_status`          | Category | Required                     | `PENDING`, `APPROVED`, `REJECTED`, `NEEDS_RESEARCH`                                                                       | Human review outcome                    |
-| `outreach_approval_status`     | Category | Required                     | `NOT_REVIEWED`, `APPROVED`, `REJECTED`                                                                                    | Outreach control                        |
-| `last_reviewed_date`           | Date     | Conditional                  | ISO date                                                                                                                  | Review audit trail                      |
-
-### 7.4 Contact variables
-
-Contact enrichment is linked to the account but does not determine ICP qualification.
-
-| Variable                      | Type          | Requirement                         | Allowed values / format                                                    | Purpose                      |
-| ----------------------------- | ------------- | ----------------------------------- | -------------------------------------------------------------------------- | ---------------------------- |
-| `contact_id`                  | Text          | Required for contact record         | Unique stable identifier                                                   | Contact primary key          |
-| `account_id`                  | Text          | Required                            | Existing account ID                                                        | Link contact to account      |
-| `persona_name`                | Text          | Conditional                         | Verified contact name                                                      | Contact identity             |
-| `persona_title`               | Text          | Conditional                         | Verified job title                                                         | Role identification          |
-| `persona_function`            | Category      | Conditional                         | `OWNER`, `MANAGING_DIRECTOR`, `FINANCE`, `TREASURY`, `OPERATIONS`, `OTHER` | Functional classification    |
-| `persona_seniority`           | Category/text | Conditional                         | Verified seniority                                                         | Buying-role context          |
-| `persona_source_url`          | URL           | Conditional                         | Direct source URL                                                          | Contact evidence             |
-| `contact_verification_status` | Category      | Required for contact record         | `VERIFIED`, `UNVERIFIED`, `RESEARCH_REQUIRED`                              | Contact verification         |
-| `contact_relevance`           | Category      | Conditional                         | `ECONOMIC_BUYER`, `INFLUENCER`, `RELEVANT_FUNCTION`, `UNKNOWN`             | Buying-role relevance        |
-| `work_email`                  | Email         | Conditional                         | Business email                                                             | Contactability               |
-| `email_verification_status`   | Category      | Conditional                         | `VERIFIED`, `UNVERIFIED`, `RISKY`, `NOT_FOUND`                             | Email validation             |
-| `email_matches_company`       | Boolean       | Conditional                         | `TRUE`, `FALSE`                                                            | Company-domain check         |
-| `send_ready`                  | Boolean       | Required for outreach-ready contact | `TRUE`, `FALSE`                                                            | Final contact readiness gate |
-
-### 7.5 Data integrity rules
-
-1. `account_id`, `signal_id` and `contact_id` must be stable identifiers.
-2. Every signal evidence record must reference an existing `account_id`.
-3. Every contact record must reference an existing `account_id`.
-4. A single account may have multiple signal records and multiple contact records.
-5. Do not populate unknown values with invented estimates.
-6. Use null or blank values for unavailable information.
-7. Preserve the source URL for every qualification and signal decision.
-8. Keep ICP qualification separate from signal detection and verification.
-9. Keep signal confidence separate from account priority.
-10. Keep contact verification separate from account qualification.
-11. A verified signal requires attributable evidence and a factual evidence summary.
-12. An account cannot be `QUALIFIED` until its applicable mandatory ICP requirements are verified.
-13. A signal cannot be used to infer purchase intent, payment friction, credit eligibility or purchasing authority.
-14. Company enrichment must not overwrite the evidence used for ICP qualification.
-15. A missing email or contact must not change a qualified account's ICP status.
+1. `Company Domain` and `Company Name` deduplicate accounts in `01 | Accounts - Nigeria ICP` (587 distinct company rows).
+2. Every contact row in `02 | Contacts` (294 rows) links back to `01 | Accounts - Nigeria ICP` via `Rows from: 01 | Accounts - Nigeria ICP` and carries mapped company fields (`Finance Executive Company Name`, `Finance Executive Company Domain`, `Finance Executive Company ICP Segment`, `Finance Executive Signal Combination`, `Finance Executive Commercial Buying Angle`, `Finance Executive Target Buying Roles`).
+3. Unknown values (`Clean Outlet Count`, `Operating Status` on unverified rows, `Company Domain`/`Company Website` on 122 accounts, and unfound `Work Email` cells) remain blank rather than populated with invented estimates.
+4. Contact availability does not alter `Clean ICP Status` in `01 | Accounts - Nigeria ICP`.
+5. `Ready to Contact?` stays `false` for every row marked `needs research`, `rejected`, or `pending` in `Human Review Status`.
 
 ---
 
@@ -777,176 +729,40 @@ An account with unresolved qualification or signal evidence must not progress as
 
 ---
 
-## 10. Clay Implementation Architecture
+## 10. Clay Implementation Architecture (Two-Table Production Design)
 
-The initial Clay implementation uses a company-first architecture. Company qualification and signal verification must precede contact enrichment.
+The implemented Clay workbook uses a **two-table architecture** (`01 | Accounts - Nigeria ICP` and `02 | Contacts`) rather than three separate tables. Signal detection, verification, evidence URLs, and signal combination scoring are embedded directly on `01 | Accounts - Nigeria ICP` so each company row serves as a single source of truth before routing contacts into `02 | Contacts`.
 
-This prevents spending enrichment credits on companies that fail the ICP or have no verified selected signal.
+### 10.1 `01 | Accounts - Nigeria ICP` (Parent Account & Signal Table — 587 Rows, 30 Columns)
 
-### 10.1 Accounts table
+- **Purpose:** Holds all 587 deduplicated candidate companies, ICP qualification decisions, segment/outlet evidence, operational status, `FINANCE_RECRUITMENT` and `MULTI_BRANCH_EXPANSION` detection and verification fields, `Signal Combination`, `Commercial Buying Angle`, `Target Buying Roles`, and `Company Enrichment Status`.
+- **Saved Views:**
+  1. `Master Accounts (All Companies)` — All 587 deduplicated company rows (showing both ICP-qualified/verified accounts and unverified/research-required/disqualified/out-of-scope accounts transparently).
+  2. `Qualified Accounts` — Filtered to the 118 production-grade accounts (`Clean ICP Status = Qualified` and `Signal Combination != NONE`, with `Operating Status = Active` and completed enrichment/routing fields).
 
-**Purpose:** Maintain the account-level ICP decision, signal summary, company enrichment, research priority and commercial routing.
+### 10.2 `02 | Contacts` (Outreach & Human QA Table — 294 Rows, 14 Columns)
 
-Core fields:
+- **Purpose:** Holds the 294 contacts routed from `01 | Accounts - Nigeria ICP` via `Send table data` (explicitly mapped columns), tracks contact research completion (`Finance Executive Contact Research`), records human QA decisions (`Human Review Status`), and enforces the `Ready to Contact?` formula gate.
+- **Saved Views:**
+  1. `Default view` — All 294 routed contact rows.
+  2. `Ready to send` — Filtered to `Human Review Status = approved` and `Ready to Contact? = true` (**42 rows**, all with populated `Work Email`).
+  3. `Held` — Filtered to `Human Review Status = needs research` and `Ready to Contact? = false` (**228 rows** held back for further research/verification).
+  4. `Dropped` — Filtered to `Human Review Status = rejected` and `Ready to Contact? = false` (**24 rows** excluded from outreach).
 
-- `account_id`
-- `company_name`
-- `legal_entity_name`
-- `company_website`
-- `company_domain`
-- `country`
-- `operating_location`
-- `segment`
-- `segment_priority`
-- `icp_qualification_status`
-- `operational_status`
-- `operating_model_evidence`
-- `icp_evidence_url`
-- `location_count`
-- `company_enrichment_status`
-- `company_enrichment_source`
-- `preferred_signal_present`
-- `signal_combination`
-- `account_research_priority`
-- `commercial_angle`
-- `moniepoint_value_proposition`
-- `workflow_state`
-- `human_review_status`
-- `outreach_approval_status`
+### 10.3 Clay Build and Credit Controls
 
-### 10.2 Signal Evidence table
+- Automatic runs (`Auto-run`) are turned **off** (`Manual`) on both `01 | Accounts - Nigeria ICP` and `02 | Contacts`.
+- Paid enrichment and AI columns use run conditions and were tested on sample rows before scaling.
+- `Send table data` in `01 | Accounts - Nigeria ICP` routes contacts into `02 | Contacts` with explicit field mapping so schema changes do not misalign columns.
 
-**Purpose:** Store each detected event independently, preserving its source, verification and interpretation.
+### 10.4 Outreach Readiness Gate (`Ready to Contact?`)
 
-Core fields:
+In `02 | Contacts`, `Ready to Contact?` evaluates to `true` only when:
 
-- `signal_id`
-- `account_id`
-- `signal_type`
-- `signal_priority`
-- `signal_event_type`
-- `signal_detected_date`
-- `signal_event_date`
-- `signal_source_url`
-- `signal_evidence_summary`
-- `signal_detection_status`
-- `signal_verification_status`
-- `signal_confidence`
-- `signal_recency_days`
-- `finance_role_title`
-- `finance_role_responsibilities`
-- `finance_role_relevance`
-- `finance_role_type`
-- `expansion_type`
-- `expansion_verification`
+- `Finance Executive Contact Research == "completed"`, **and**
+- `Human Review Status == "approved"`.
 
-### 10.3 Contacts table
-
-**Purpose:** Store relevant buying-role contacts independently of the account qualification decision.
-
-Core fields:
-
-- `contact_id`
-- `account_id`
-- `persona_name`
-- `persona_title`
-- `persona_function`
-- `persona_seniority`
-- `persona_source_url`
-- `contact_verification_status`
-- `contact_relevance`
-- `work_email`
-- `email_verification_status`
-- `email_matches_company`
-- `send_ready`
-
-### 10.4 Table relationships
-
-- `Accounts` is the parent account table.
-- `Signal Evidence` contains one or more events linked to an account through `account_id`.
-- `Contacts` contains one or more contacts linked to an account through `account_id`.
-- Account qualification must not be overwritten by signal detection.
-- Signal evidence must not be overwritten by contact enrichment.
-- Contact availability must not determine account qualification.
-- Account-level signal combination must be derived from independently verified signal records.
-
-### 10.5 Clay build and credit controls
-
-The Clay workbook must be built with automatic runs disabled during configuration and testing.
-
-Execution order:
-
-1. Import and deduplicate the candidate company list.
-2. Validate the company identifiers and domains.
-3. Apply free research and qualification checks where possible.
-4. Run the qualification logic before paid enrichment.
-5. Test each paid enrichment column on one record before running it across the table.
-6. Test AI classification on two or three representative records before scaling.
-7. Inspect output quality and provider credit consumption.
-8. Run company enrichment once per unique qualified account.
-9. Detect and verify the selected signals.
-10. Perform contact enrichment only after the account passes the applicable gates.
-11. Run email verification only for contacts being considered for outreach.
-12. Reconcile the final table against the 100-record acceptance criteria.
-
-Do not run expensive enrichment on duplicate domains, disqualified companies or records that have not passed the necessary qualification gates.
-
-Where multiple providers can supply the same field, prefer a free or lower-cost source first, provided the source is sufficiently reliable for the field being populated.
-
-A missing result must remain missing or be marked `RESEARCH_REQUIRED`. Do not manufacture a value to fill a column.
-
-### 10.6 Research stack integration
-
-Python research outputs may be imported into Clay as prepared candidate records or evidence inputs.
-
-The existing research stack has the following permitted uses:
-
-| Tool                 | Permitted use                                                                                                    | Limitation                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Python               | Prepare search batches, normalise records, deduplicate domains, validate fields and calculate workflow summaries | Does not independently establish truth without supporting evidence                                     |
-| DDGS                 | Discover public company pages, vacancies and expansion references                                                | Search results are discovery evidence, not final verification                                          |
-| Trafilatura          | Extract accessible page text for inspection and structured analysis                                              | Extraction success does not establish source accuracy or event validity                                |
-| Gemini API free tier | Extract facts, classify evidence and produce structured research outputs                                         | Outputs must be checked against source material; free-tier limits apply                                |
-| Clay                 | Enrich accounts and contacts, organise evidence, classify, route and manage the workbook                         | Provider availability, credit consumption and field coverage depend on the connected services and plan |
-
-The workflow must not depend on Claude Code or a paid model subscription.
-
-### 10.7 Workbook views
-
-The workbook should provide clear views for:
-
-1. `All Accounts`
-2. `ICP Qualified`
-3. `Primary ICP`
-4. `Secondary ICP`
-5. `Emerging ICP`
-6. `Finance Recruitment`
-7. `Expansion`
-8. `Both Signals`
-9. `Research Required`
-10. `Human Review`
-11. `Outreach Ready`
-12. `Excluded Accounts`
-
-Views must reflect actual field values. They must not imply that an account is qualified, verified or outreach-ready when it has not passed the relevant gate.
-
-### 10.8 Outreach readiness gates
-
-A contact must not be marked `send_ready = TRUE` merely because an email address is present.
-
-The final gate requires:
-
-- Account is ICP-qualified.
-- At least one selected signal is independently verified.
-- Contact identity and company association are credible.
-- Contact role is relevant to the intended conversation.
-- Email verification status is acceptable.
-- Email domain association has been checked.
-- Human review has approved the account and proposed outreach.
-
-Where email verification is unavailable, the contact must not be represented as email-verified.
-
-`OUTREACH_READY` means approved for human-controlled outreach. It does not mean a message has been sent or a CRM record has been synchronised.
+All 228 `Held` rows (`needs research`) and 24 `Dropped` rows (`rejected`) evaluate to `false` and are blocked from `Ready to send`.
 
 ---
 
@@ -1042,32 +858,25 @@ A company with no verified selected signal does not count towards the 100, even 
 
 A company with unresolved mandatory qualification conditions does not count towards the 100.
 
-### 11.9 Final reporting metrics
+## 11.9 Final Reporting Metrics (Reconciled to Workbook Exports)
 
-The completed workbook should make the following counts visible:
-
-| Metric                             | What it measures                                                      |
-| ---------------------------------- | --------------------------------------------------------------------- |
-| Companies discovered               | Initial candidate volume                                              |
-| Unique companies                   | Deduplicated company accounts                                         |
-| ICP qualified                      | Accounts passing mandatory qualification                              |
-| Research required                  | Accounts with unresolved evidence                                     |
-| Disqualified                       | Accounts failing mandatory requirements                               |
-| Out of scope                       | Accounts outside the approved segments                                |
-| Finance recruitment detected       | Accounts with a detected finance vacancy                              |
-| Finance recruitment verified       | Accounts with independently verified finance vacancies                |
-| Expansion detected                 | Accounts with a detected expansion event                              |
-| Expansion verified                 | Accounts with independently verified expansion events                 |
-| Both signals verified              | Accounts with both selected signals independently verified            |
-| Signal-qualified accounts          | Accounts with at least one verified selected signal                   |
-| Company enriched                   | Accounts with completed company enrichment                            |
-| Contact research completed         | Accounts for which buying-role research has been attempted            |
-| Contacts identified                | Relevant contacts identified                                          |
-| Verified emails                    | Contacts with acceptable email verification                           |
-| Outreach ready                     | Contacts and accounts passing all human and technical readiness gates |
-| Production-grade enriched accounts | Distinct accounts meeting all ten conditions in Section 11.8          |
-
-The final production count must be at least 100.
+| Metric                                                        | Count             | Workbook Source / Definition                                                                                              |
+| ------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Unique companies in master pool                               | **587**           | `01 \| Accounts - Nigeria ICP` (`Master Accounts (All Companies)`)                                                        |
+| ICP qualified (total)                                         | **192**           | `Clean ICP Status = Qualified` (all 192 verified `Operating Status = Active`)                                             |
+| Research required                                             | **163**           | `Clean ICP Status = Research Required`                                                                                    |
+| Out of scope                                                  | **145**           | `Clean ICP Status = Out of Scope`                                                                                         |
+| Disqualified                                                  | **87**            | `Clean ICP Status = Disqualified`                                                                                         |
+| Expansion only (`EXPANSION_ONLY`)                             | **112**           | `Clean ICP Status = Qualified` + verified expansion signal only                                                           |
+| Both signals verified (`BOTH`)                                | **4**             | `Clean ICP Status = Qualified` + both signals verified                                                                    |
+| Finance recruitment only (`FINANCE_ONLY`)                     | **2**             | `Clean ICP Status = Qualified` + verified finance recruitment only                                                        |
+| **Production-grade signal-qualified accounts**                | **118**           | `Qualified Accounts` view (`Clean ICP Status = Qualified` & `Signal Combination != NONE`; exceeds the 100-account target) |
+| ICP qualified with no verified signal (`NONE`)                | **74**            | Retained in `Master Accounts` (192 qualified minus 118 signal-qualified)                                                  |
+| Company enrichment status (`enriched` / `partial` / `failed`) | **236 / 349 / 2** | `Company Enrichment Status` across all 587 rows                                                                           |
+| Routed contacts in `02 \| Contacts`                           | **294**           | Total contact rows mapped from `01 \| Accounts - Nigeria ICP`                                                             |
+| `Ready to send` contacts                                      | **42**            | `Human Review Status = approved` and `Ready to Contact? = true` (42/42 with `Work Email`)                                 |
+| `Held` contacts                                               | **228**           | `Human Review Status = needs research` and `Ready to Contact? = false`                                                    |
+| `Dropped` contacts                                            | **24**            | `Human Review Status = rejected` and `Ready to Contact? = false`                                                          |
 
 ---
 

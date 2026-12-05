@@ -194,6 +194,112 @@
           "name": "Google Sheets account"
         }
       }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1QwKn-6RDgkv6SgMPHA9LBMQnmLY1LQUXu30_9BFHB50",
+          "mode": "list",
+          "cachedResultName": "Moniepoint NG - n8n automated Qualified GTM Pipeline",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1QwKn-6RDgkv6SgMPHA9LBMQnmLY1LQUXu30_9BFHB50/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 360739648,
+          "mode": "list",
+          "cachedResultName": "Needs Review",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1QwKn-6RDgkv6SgMPHA9LBMQnmLY1LQUXu30_9BFHB50/edit#gid=360739648"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "company_name": "={{ $('Webhook').item.json.body.company_name }}",
+            "domain": "={{ $('Webhook').item.json.body.domain }}",
+            "clean_icp_segment": "={{ $('Webhook').item.json.body.segment }}",
+            "clean_icp_status": "={{ $('Webhook').item.json.body.icp_status }}",
+            "rejection_reason": "={{ !$('Webhook').item.json.body.domain ? \"Missing Domain\" : \"Unqualified ICP Status (\" + ($('Webhook').item.json.body.icp_status || \"Empty\") + \")\" }}",
+            "timestamp": "={{ $now.toISO()}}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clean_icp_segment",
+              "displayName": "clean_icp_segment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clean_icp_status",
+              "displayName": "clean_icp_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "rejection_reason",
+              "displayName": "rejection_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        96
+      ],
+      "id": "3d59edc4-eae1-45c1-96a7-61fbf66e6e33",
+      "name": "Log Rejected Lead (Audit)",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "FYwk0JvdCrxZoMtK",
+          "name": "Google Sheets account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -217,6 +323,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Log Rejected Lead (Audit)",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     }
@@ -226,7 +339,7 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "87c3aebd-ee54-458f-b4c3-200cb8e02f36",
+  "versionId": "95945905-95d9-4e76-89d9-6ca7ad71ffcd",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "bb98cab5baf2dd6f60ed15c41b504782d3bac69896a75994041acb9e9a597eb3"

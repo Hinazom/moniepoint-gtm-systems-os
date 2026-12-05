@@ -1,0 +1,237 @@
+{
+  "name": "Moniepoint NG - Clay to Google Sheets GTM Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "6f8a8f50-3a0b-4f4d-9ad0-f8a56e00a01b",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7f798332-e4cd-4897-a93a-3cef5d9931b0",
+      "name": "Webhook",
+      "webhookId": "6f8a8f50-3a0b-4f4d-9ad0-f8a56e00a01b"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "590aeaed-21c2-40da-98a3-0ca894d00497",
+              "leftValue": "={{ $json.body.icp_status }}",
+              "rightValue": "Qualified",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "b0d442ac-86d3-4a76-ab46-7934f5d81119",
+              "leftValue": "={{ $json.body.domain }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "3821a915-0f15-427c-95ac-4fe04770e4a0",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1QwKn-6RDgkv6SgMPHA9LBMQnmLY1LQUXu30_9BFHB50",
+          "mode": "list",
+          "cachedResultName": "Moniepoint NG - Qualified GTM Pipeline",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1QwKn-6RDgkv6SgMPHA9LBMQnmLY1LQUXu30_9BFHB50/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1QwKn-6RDgkv6SgMPHA9LBMQnmLY1LQUXu30_9BFHB50/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "domain": "={{ $json.body.domain }}",
+            "company_name": "={{ $json.body.company_name }}",
+            "clean_icp_segment": "={{ $json.body.segment }}",
+            "clean_icp_status": "={{ $json.body.icp_status }}",
+            "clean_outlet_count": "={{ $json.body.outlet_count }}",
+            "buying_signal": "={{ $json.body.signal_combination }}",
+            "target_buying_roles": "={{ $json.body.target_buying_roles }}",
+            "commercial_buying_angle": "={{ $json.body.commercial_buying_angle }}"
+          },
+          "matchingColumns": [
+            "domain"
+          ],
+          "schema": [
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "clean_icp_segment",
+              "displayName": "clean_icp_segment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "clean_outlet_count",
+              "displayName": "clean_outlet_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "clean_icp_status",
+              "displayName": "clean_icp_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "buying_signal",
+              "displayName": "buying_signal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "target_buying_roles",
+              "displayName": "target_buying_roles",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "commercial_buying_angle",
+              "displayName": "commercial_buying_angle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        592,
+        -96
+      ],
+      "id": "d8423c28-e64c-43a6-9dbc-c634f419fae4",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "FYwk0JvdCrxZoMtK",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "87c3aebd-ee54-458f-b4c3-200cb8e02f36",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bb98cab5baf2dd6f60ed15c41b504782d3bac69896a75994041acb9e9a597eb3"
+  },
+  "nodeGroups": [],
+  "id": "uKR7bQ4e1574KRgX",
+  "tags": []
+}

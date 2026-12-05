@@ -43,7 +43,7 @@ ICP definitions, signal interpretations and commercial value propositions must f
 
 ## 2. End-to-End Architecture
 
-The architecture consists of ten operational stages.
+The architecture consists of ten operational stages, plus downstream sync and CRM layers where configured.
 
 1. Account discovery.
 2. Business identity verification and deduplication.
@@ -54,17 +54,17 @@ The architecture consists of ten operational stages.
 7. Signal assessment, account prioritisation and commercial routing.
 8. Account and buying-role enrichment, including Clay preparation.
 9. Human review and outreach approval.
-10. CRM preparation and feedback.
+10. Downstream sync, CRM preparation and feedback (n8n / Google Sheets and HubSpot).
 
 The architecture follows the workflow sequence:
 
-`ACCOUNT DISCOVERY → ICP QUALIFICATION → FINANCE RECRUITMENT DETECTION → FINANCE RECRUITMENT VERIFICATION → EXPANSION DETECTION → EXPANSION VERIFICATION → SIGNAL SCORING → ACCOUNT AND PERSONA ENRICHMENT → COMMERCIAL ROUTING → HUMAN REVIEW → OUTREACH APPROVAL`
+`ACCOUNT DISCOVERY -> ICP QUALIFICATION -> FINANCE RECRUITMENT DETECTION -> FINANCE RECRUITMENT VERIFICATION -> EXPANSION DETECTION -> EXPANSION VERIFICATION -> SIGNAL SCORING -> ACCOUNT AND PERSONA ENRICHMENT -> COMMERCIAL ROUTING -> HUMAN REVIEW -> OUTREACH APPROVAL -> DOWNSTREAM SYNC`
 
 ### Architecture diagram
 
 ```mermaid
 flowchart TD
-    A["Context OS<br/>ICP, signals, personas and approved instructions"]
+    A["Context OS<br/>ICP, signals, personas, logs and approved instructions"]
 
     B["Account discovery"]
     C["Identity verification and deduplication"]
@@ -80,10 +80,11 @@ flowchart TD
     J["Signal assessment and account prioritisation"]
     K["Account and persona enrichment"]
     L["Commercial routing and segment-specific angle"]
-    M["Clay prospect preparation"]
+    M["Clay tables:<br/>01 Accounts and 02 Contacts"]
     N["Human review"]
     O["Outreach approval"]
-    P["CRM-ready records"]
+    P["n8n webhook + If filter<br/>to Google Sheets pipeline"]
+    PC["HubSpot CRM:<br/>Companies import and MQL workflow"]
     Q["Feedback and refinement"]
 
     R["Disqualified"]
@@ -116,19 +117,22 @@ flowchart TD
     N -->|Rejected| R
 
     O -->|Approved| P
+    O -->|Approved for CRM import| PC
     O -->|Rejected| R
 
     T -->|Additional evidence| C
 
     P --> Q
+    PC --> Q
     R --> Q
     S --> Q
     U --> Q
 
     Q -.->|Refine future research and execution| A
-```
 
-**Architecture rules:**
+
+
+    **Architecture rules:**
 
 - ICP qualification precedes signal detection.
 - `FINANCE_RECRUITMENT` is the preferred signal and is researched first.
@@ -139,31 +143,30 @@ flowchart TD
 - Only ICP-qualified accounts enter qualified signal prioritisation.
 - Commercial routing must use the verified segment and actual signal event.
 - Human review and outreach approval remain separate controls.
-
----
+- Downstream syncs to Google Sheets via n8n or HubSpot CRM must respect qualification gates and data hygiene rules.
 
 ## 3. Core System Components
 
-| Component                      | Responsibility                                                                                               |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| Context OS                     | Maintains approved ICP definitions, signal specifications, persona guidance and system instructions.         |
-| Account discovery              | Identifies potential businesses across the seven approved ICP segments.                                      |
-| Identity verification          | Establishes company identity, Nigerian operating presence and relevant operating entity.                     |
-| ICP qualification              | Evaluates general qualification requirements, segment-specific mandatory conditions and anti-ICP exclusions. |
-| Company enrichment             | Captures operating model, locations and evidence needed to support ICP decisions.                            |
-| Preferred signal detection     | Searches for relevant finance, treasury, financial control, accounting and finance operations vacancies.     |
-| Supporting signal detection    | Searches for segment-specific expansion events and operational developments.                                 |
-| Signal verification            | Establishes event attribution, source credibility, event status and relevance.                               |
-| Account prioritisation         | Applies the approved hierarchy using ICP priority and independently verified signal outcomes.                |
-| Account and persona enrichment | Identifies relevant decision-makers, influencers and functional buying roles.                                |
-| Commercial routing             | Assigns the correct segment-specific angle based on verified events.                                         |
-| Clay                           | Supports account enrichment, linked signal evidence, contact preparation and workflow execution.             |
-| Human review                   | Checks qualification, evidence, attribution, routing and contact readiness.                                  |
-| Outreach approval              | Controls whether an approved account and contact can proceed to outreach.                                    |
-| CRM preparation                | Produces approved records for subsequent CRM processing.                                                     |
-| Feedback                       | Captures research outcomes and operational findings to improve future execution.                             |
-
----
+| Component | Responsibility |
+| --- | --- |
+| Context OS | Maintains approved ICP definitions, signal specifications, persona guidance, build logs and system instructions. |
+| Account discovery | Identifies potential businesses across the seven approved ICP segments. |
+| Identity verification | Establishes company identity, Nigerian operating presence and relevant operating entity. |
+| ICP qualification | Evaluates general qualification requirements, segment-specific mandatory conditions and anti-ICP exclusions. |
+| Company enrichment | Captures operating model, locations and evidence needed to support ICP decisions. |
+| Preferred signal detection | Searches for relevant finance, treasury, financial control, accounting and finance operations vacancies. |
+| Supporting signal detection | Searches for segment-specific expansion events and operational developments. |
+| Signal verification | Establishes event attribution, source credibility, event status and relevance. |
+| Account prioritisation | Applies the approved hierarchy using ICP priority and independently verified signal outcomes. |
+| Account and persona enrichment | Identifies relevant decision-makers, influencers and functional buying roles. |
+| Commercial routing | Assigns the correct segment-specific angle based on verified events. |
+| Clay | Supports account enrichment, linked signal evidence, contact preparation, routing and `HTTP API` dispatch. |
+| n8n | Receives Clay `HTTP API` payloads via webhook, applies `If` qualification gating and syncs to Google Sheets. |
+| Google Sheets | Serves as the synced qualified account sheet (`Moniepoint NG - Qualified GTM Pipeline`) via domain upsert. |
+| HubSpot CRM | Holds imported `Companies` records, `Moniepoint NG Revenue Pipeline` stages and lifecycle automation. |
+| Human review | Checks qualification, evidence, attribution, routing and contact readiness. |
+| Outreach approval | Controls whether an approved account and contact can proceed to outreach. |
+| Feedback | Captures research outcomes and operational findings to improve future execution. |
 
 ## 4. Qualification and Prioritisation Logic
 
@@ -197,12 +200,12 @@ Examples:
 
 ### 4.2 Qualification outcomes
 
-| Outcome             | Interpretation                                                                    | System treatment                   |
-| ------------------- | --------------------------------------------------------------------------------- | ---------------------------------- |
-| `QUALIFIED`         | General and applicable segment-specific requirements are verified.                | Enter qualified signal workflow.   |
-| `RESEARCH_REQUIRED` | The business may qualify, but required evidence is incomplete.                    | Hold for further research.         |
-| `DISQUALIFIED`      | A mandatory requirement fails or an applicable anti-ICP exclusion is established. | Exclude from qualified pipeline.   |
-| `OUT_OF_SCOPE`      | The business does not belong to an approved ICP segment.                          | Exclude from current ICP workflow. |
+| Outcome | Interpretation | System treatment |
+| --- | --- | --- |
+| `QUALIFIED` | General and applicable segment-specific requirements are verified. | Enter qualified signal workflow. |
+| `RESEARCH_REQUIRED` | The business may qualify, but required evidence is incomplete. | Hold for further research. |
+| `DISQUALIFIED` | A mandatory requirement fails or an applicable anti-ICP exclusion is established. | Exclude from qualified pipeline. |
+| `OUT_OF_SCOPE` | The business does not belong to an approved ICP segment. | Exclude from current ICP workflow. |
 
 Missing evidence must not be treated as a definitive negative finding.
 
@@ -212,9 +215,9 @@ A detected signal cannot qualify an otherwise disqualified account.
 
 The selected signals are:
 
-| Priority   | Signal                   | System role                                                        |
-| ---------- | ------------------------ | ------------------------------------------------------------------ |
-| PREFERRED  | `FINANCE_RECRUITMENT`    | Principal detection, verification and commercial routing signal.   |
+| Priority | Signal | System role |
+| --- | --- | --- |
+| PREFERRED | `FINANCE_RECRUITMENT` | Principal detection, verification and commercial routing signal. |
 | SUPPORTING | `MULTI_BRANCH_EXPANSION` | Secondary detection, enrichment and account prioritisation signal. |
 
 **Preferred signal: `FINANCE_RECRUITMENT`**
@@ -256,11 +259,11 @@ The actual event type must be preserved. Infrastructure investment, acquisitions
 
 Detection and verification are separate assessments.
 
-| Field                        | Permitted values                                                          | Meaning                                                   |
-| ---------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `signal_detection_status`    | `DETECTED`, `NOT_DETECTED`, `RESEARCH_REQUIRED`                           | Whether the selected event was detected.                  |
+| Field | Permitted values | Meaning |
+| --- | --- | --- |
+| `signal_detection_status` | `DETECTED`, `NOT_DETECTED`, `RESEARCH_REQUIRED` | Whether the selected event was detected. |
 | `signal_verification_status` | `VERIFIED`, `UNVERIFIED`, `REJECTED`, `RESEARCH_REQUIRED`, `NOT_ASSESSED` | Whether detected evidence has been assessed and accepted. |
-| `signal_confidence`          | `STRONG`, `MODERATE`, `WEAK`, `UNASSESSED`                                | Strength of the evidence supporting the event.            |
+| `signal_confidence` | `STRONG`, `MODERATE`, `WEAK`, `UNASSESSED` | Strength of the evidence supporting the event. |
 
 A signal cannot be counted as verified unless its event is attributable to the target account and supported by an adequate evidence record.
 
@@ -273,11 +276,11 @@ An unresolved search remains unresolved.
 The account-level signal combination is derived from independently verified signal evidence.
 
 | Verified finance recruitment | Verified expansion | Signal combination |
-| ---------------------------- | ------------------ | ------------------ |
-| Yes                          | No                 | `FINANCE_ONLY`     |
-| No                           | Yes                | `EXPANSION_ONLY`   |
-| Yes                          | Yes                | `BOTH`             |
-| No                           | No                 | `NONE`             |
+| --- | --- | --- |
+| Yes | No | `FINANCE_ONLY` |
+| No | Yes | `EXPANSION_ONLY` |
+| Yes | Yes | `BOTH` |
+| No | No | `NONE` |
 
 If either search remains unresolved, the account must retain the appropriate research state. An unresolved result must not be converted into `NONE`.
 
@@ -296,8 +299,6 @@ The approved research-priority hierarchy is:
 Fit tier, signal confidence and research priority remain distinct fields.
 
 A high-priority account is not necessarily more likely to purchase. Prioritisation establishes research and campaign sequencing, not measured conversion probability.
-
----
 
 ## 5. Account Routing and Commercial Angles
 
@@ -334,17 +335,15 @@ When both signals are verified, use finance recruitment as the primary commercia
 
 Potential Moniepoint relevance may include:
 
-| Business context                                   | Potential relevance                         | Permitted interpretation                                                 |
-| -------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------ |
-| Multi-location cash, POS and transfer operations   | Payment acceptance and financial management | Investigate collections and reconciliation requirements.                 |
-| Settlement timing and liquidity sensitivity        | Instant settlement                          | Explore whether settlement timing affects operating cash flow.           |
-| Trade receivables and supplier-payment obligations | Working capital                             | Investigate working-capital requirements without assuming credit demand. |
-| Additional branches, stations, depots or centres   | Multi-location financial management         | Investigate consolidated reporting and financial coordination.           |
-| Finance function expansion                         | Financial oversight and treasury operations | Investigate changes in financial control and reporting requirements.     |
+| Business context | Potential relevance | Permitted interpretation |
+| --- | --- | --- |
+| Multi-location cash, POS and transfer operations | Payment acceptance and financial management | Investigate collections and reconciliation requirements. |
+| Settlement timing and liquidity sensitivity | Instant settlement | Explore whether settlement timing affects operating cash flow. |
+| Trade receivables and supplier-payment obligations | Working capital | Investigate working-capital requirements without assuming credit demand. |
+| Additional branches, stations, depots or centres | Multi-location financial management | Investigate consolidated reporting and financial coordination. |
+| Finance function expansion | Financial oversight and treasury operations | Investigate changes in financial control and reporting requirements. |
 
 These are commercial investigation hypotheses. They do not establish product suitability, credit eligibility or an existing business problem.
-
----
 
 ## 6. Data and Evidence Management
 
@@ -429,26 +428,25 @@ Research source registers are maintained separately:
 
 Source identifiers must resolve to the correct register. Account-level evidence must also be retained independently so prospect decisions can be reviewed without relying solely on the general research registers.
 
----
-
 ## 7. Technology and Implementation
 
-### 7.1 Existing implementation
+### 7.1 Existing Python research stack
 
-| Technology / Component | Current use                                     |
-| ---------------------- | ----------------------------------------------- |
-| Python                 | Research orchestration and data handling.       |
-| DDGS                   | Public web search.                              |
-| Trafilatura            | Webpage content extraction.                     |
-| Gemini API             | AI-assisted research synthesis.                 |
-| JSON                   | Structured source registers.                    |
-| Markdown               | Research documentation and system instructions. |
+| Technology / Component | Current use |
+| --- | --- |
+| Python | Research orchestration and data handling. |
+| DDGS | Public web search. |
+| Trafilatura | Webpage content extraction. |
+| Gemini API | AI-assisted research synthesis. |
+| JSON | Structured source registers. |
+| Markdown | Research documentation and system instructions. |
 
 Existing scripts support public-source discovery, webpage extraction, source registration and preliminary ICP and signal research.
 
 The repository also contains:
 
 - `CLAUDE.md` for project context and operating instructions.
+- `crm_lifecycle.md` for HubSpot lifecycle stages, deal pipeline and active MQL workflow.
 - `.claude/skills/icp-check/SKILL.md` for ICP evaluation guidance.
 - `architecture.md` for system design.
 - `workflow.md` for operational workflow details.
@@ -456,40 +454,26 @@ The repository also contains:
 
 The current Python scripts automate research and documentation. They do not yet implement the complete account-level GTM workflow.
 
-### 7.2 Proposed implementation
+### 7.2 Configured and tested external automations
 
-Clay is intended to support account-level enrichment, linked signal evidence, contact preparation, routing and workflow execution.
+The following external integrations are configured and tested in the current build:
 
-The following capabilities remain to be configured, implemented and tested:
+1. **Clay to n8n to Google Sheets qualification pipeline:**
+   - **Source:** Clay (`01 | Accounts - Nigeria ICP`, manual run mode) using an `HTTP API` `POST` column with quoted JSON mapping (`company_name`, `domain`, `segment`, `outlet_count`, `icp_status`, `signal_combination`, `target_buying_roles`, `commercial_buying_angle`).
+   - **Orchestration:** Published n8n workflow (`Moniepoint NG - ICP Qualification & Sheets Sync`, production webhook) using an `If` node filtering on `icp_status == "Qualified"` and non-empty `domain`.
+   - **Destination:** Google Sheets (`Moniepoint NG - Qualified GTM Pipeline`) configured with append-or-update row matching on `domain` (mapping `{{ $json.body.domain }}` into `domain (using to match)` under Values to Send across columns `company_name`, `domain`, `clean_icp_segment`, `clean_outlet_count`, `clean_icp_status`, `buying_signal`, `target_buying_roles` and `commercial_buying_angle`).
+   - **Verified run status:** Tested end-to-end with `ABC Logistics` (`abccargoxpress.com`, `Logistics & Haulage`, `58` outlets, `Qualified`, `EXPANSION_ONLY`) and populated with a 50-row batch.
 
-- Account discovery across the seven approved ICP segments.
-- Business identity verification and deduplication.
-- Segment-specific mandatory ICP qualification.
-- Company-level enrichment and evidence validation.
-- Preferred finance recruitment detection and verification.
-- Supporting multi-branch expansion detection and verification.
-- Independent signal evidence records.
-- Signal combination and deterministic account prioritisation.
-- Segment-specific commercial routing.
-- Buyer identification and persona classification.
-- Clay account, signal and contact table relationships.
-- Contact verification and contact-readiness checks.
-- Human review and outreach approval.
-- CRM preparation and feedback.
+2. **Clay to HubSpot CRM account import and lifecycle automation (`crm_lifecycle.md`):**
+   - **Source & Destination:** 66 `Primary` accounts imported into HubSpot `Companies` via Advanced Import after removing intermediate JSON and Clay metadata columns, mapping `Inputs`, `Domain`, `LinkedIn URL`, `Account Tier Router`, `Annual Revenue Range` and `Employee Count`.
+   - **Active workflow:** `Moniepoint NG - Signal to Lifecycle MQL` (company-based workflow, `ON`, re-enrollment `Off`) sets `Lifecycle stage` to `Marketing Qualified Lead` when `Company domain name` is known and `GTM Routing Tier` is `Signal combination is expansion only` or `Rule 1` (62 enrolled into MQL; 4 excluded under `Otherwise` or missing domain).
+   - **Pipeline & lifecycle model:** Defines `Lead / Unqualified`, `Marketing Qualified Lead`, `Sales Qualified Lead`, `Opportunity` and `Customer` alongside the five stages of `Moniepoint NG Revenue Pipeline`.
 
-Implementation must follow the variables contract and state transitions in `workflow.md`.
+### 7.3 Remaining and future implementation boundaries
 
-### 7.3 Implementation boundaries
-
-The architecture does not assume that all proposed capabilities are already operational.
-
-Python research automation, Clay enrichment and CRM integration are separate implementation components.
-
-The existence of research scripts does not mean the full workflow has been automated.
-
-CRM synchronisation and outbound campaign execution remain outside the initial implementation unless separately configured, tested and approved.
-
----
+- Full re-run idempotency verification across all 50 rows in `Moniepoint NG - Qualified GTM Pipeline` remains to be confirmed post-batch.
+- Automated outbound sequencing and external prospect messaging are not active and require explicit human approval.
+- Potential future enhancements (such as high-outlet alert branches in n8n or deeper multi-system CRM sync) remain outside the tested baseline until configured and verified.
 
 ## 8. Operational Output
 
@@ -508,25 +492,23 @@ The intended output is an evidence-backed account record containing:
 - Relevant buying roles and contact research outcomes.
 - Evidence sources and dates.
 - Human review and outreach approval status.
-- CRM preparation status.
+- CRM and sheet sync status.
 
 ### Output states
 
-| State               | Meaning                                                                      |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `ICP_QUALIFIED`     | Applicable ICP requirements have been verified.                              |
-| `RESEARCH_REQUIRED` | Qualification, signal or review evidence remains unresolved.                 |
-| `DISQUALIFIED`      | A mandatory ICP requirement fails or an applicable exclusion is established. |
-| `OUT_OF_SCOPE`      | The account is outside the approved ICP segments.                            |
-| `HUMAN_REVIEW`      | Evidence-backed account is awaiting reviewer assessment.                     |
-| `OUTREACH_READY`    | Required human and outreach approvals have been granted.                     |
-| `CRM_READY`         | Approved record is prepared for CRM processing.                              |
+| State | Meaning |
+| --- | --- |
+| `ICP_QUALIFIED` | Applicable ICP requirements have been verified. |
+| `RESEARCH_REQUIRED` | Qualification, signal or review evidence remains unresolved. |
+| `DISQUALIFIED` | A mandatory ICP requirement fails or an applicable exclusion is established. |
+| `OUT_OF_SCOPE` | The account is outside the approved ICP segments. |
+| `HUMAN_REVIEW` | Evidence-backed account is awaiting reviewer assessment. |
+| `OUTREACH_READY` | Required human and outreach approvals have been granted. |
+| `CRM_READY` | Approved record is prepared for CRM or sheet processing. |
 
-`CRM_READY` means that the record is ready for CRM processing. It does not mean that it has already been synchronised with a CRM or that outreach has been initiated.
+`CRM_READY` means that the record is ready for downstream CRM or sheet processing. It does not mean that it has already been synchronised with a CRM or that outreach has been initiated.
 
 An ICP-qualified account without a verified selected signal may remain available for monitoring. It must not be represented as a signal-qualified prospect.
-
----
 
 ## 9. Design Principles and Operating Safeguards
 
@@ -551,25 +533,22 @@ An ICP-qualified account without a verified selected signal may remain available
 19. **Traceable decisions:** Qualification, verification, routing and approval outcomes retain their supporting evidence.
 20. **Continuous refinement:** Research and operational feedback may improve execution, but must not silently change approved ICP or signal definitions.
 
----
-
 ## 10. Architecture Authority and Document Responsibilities
 
 The architecture relies on separate documents with distinct responsibilities.
 
-| Document          | Authority                                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `icp.md`          | Defines which businesses belong to the approved ICP, segment priorities and mandatory qualification requirements.                             |
-| `signals.md`      | Defines observable business events, signal relevance, signal selection and detection considerations.                                          |
-| `personas.md`     | Defines relevant buying roles, decision-makers, influencers and persona guidance.                                                             |
-| `workflow.md`     | Defines operational qualification, signal detection and verification, prioritisation, routing, variables, state transitions and human review. |
-| `architecture.md` | Defines the overall system design, components, data relationships, implementation boundaries and end-to-end architecture.                     |
+| Document | Authority |
+| --- | --- |
+| `icp.md` | Defines which businesses belong to the approved ICP, segment priorities and mandatory qualification requirements. |
+| `signals.md` | Defines observable business events, signal relevance, signal selection and detection considerations. |
+| `personas.md` | Defines relevant buying roles, decision-makers, influencers and persona guidance. |
+| `workflow.md` | Defines operational qualification, signal detection and verification, prioritisation, routing, variables, state transitions and human review. |
+| `crm_lifecycle.md` | Defines HubSpot CRM ingestion mappings, lifecycle stage definitions, deal pipeline stages and active MQL automation. |
+| `architecture.md` | Defines the overall system design, components, data relationships, implementation boundaries and end-to-end architecture. |
 
 The architecture must not independently introduce ICP requirements, signal definitions or routing rules that conflict with the controlling documents.
 
 Where an implementation detail is not yet specified, it must be identified as a configuration or implementation decision rather than presented as an approved business rule.
-
----
 
 ## 11. Definition of an Acceptable Production-Grade Record
 
@@ -596,30 +575,29 @@ An account with unresolved mandatory ICP requirements or unverified signal evide
 
 The assignment target is a delivery standard, not an additional ICP qualification condition.
 
----
-
 ## 12. Final Architecture Logic
 
 The system operates as an evidence-led progression:
 
 `DISCOVERY`
-→ `IDENTITY VERIFICATION`
-→ `ICP QUALIFICATION`
-→ `COMPANY ENRICHMENT`
-→ `FINANCE RECRUITMENT DETECTION`
-→ `FINANCE RECRUITMENT VERIFICATION`
-→ `MULTI_BRANCH_EXPANSION DETECTION`
-→ `EXPANSION VERIFICATION`
-→ `SIGNAL ASSESSMENT`
-→ `ACCOUNT PRIORITISATION`
-→ `PERSONA ENRICHMENT`
-→ `COMMERCIAL ROUTING`
-→ `CLAY PROSPECT PREPARATION`
-→ `HUMAN REVIEW`
-→ `OUTREACH APPROVAL`
-→ `CRM PREPARATION`
-→ `FEEDBACK`
+-> `IDENTITY VERIFICATION`
+-> `ICP QUALIFICATION`
+-> `COMPANY ENRICHMENT`
+-> `FINANCE RECRUITMENT DETECTION`
+-> `FINANCE RECRUITMENT VERIFICATION`
+-> `MULTI_BRANCH_EXPANSION DETECTION`
+-> `EXPANSION VERIFICATION`
+-> `SIGNAL ASSESSMENT`
+-> `ACCOUNT PRIORITISATION`
+-> `PERSONA ENRICHMENT`
+-> `COMMERCIAL ROUTING`
+-> `CLAY PROSPECT PREPARATION`
+-> `HUMAN REVIEW`
+-> `OUTREACH APPROVAL`
+-> `DOWNSTREAM SYNC AND CRM PREPARATION`
+-> `FEEDBACK`
 
 The defining system output is an ICP-qualified Nigerian business with traceable operating evidence, a verified preferred or supporting signal, a defensible segment-specific commercial angle and relevant buying-role research.
 
 Finance recruitment is the principal signal. Expansion strengthens the account assessment where independently verified. ICP qualification remains the controlling eligibility gate throughout the process.
+```

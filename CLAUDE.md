@@ -4,12 +4,13 @@
 
 Build a GTM Systems OS for identifying, researching, qualifying and prioritising potential business customers for Moniepoint Business Banking and Payments in Nigeria.
 
-The project combines commercial research, ICP development, buying-signal detection, account qualification, buying-persona research, workflow design and technical implementation.
+The project combines commercial research, ICP development, buying-signal detection, account qualification, buying-persona research, workflow design, Clay enrichment and n8n automation.
 
 The research currently focuses on:
 
 - Retail supermarket chains
 - FMCG distributors
+- Logistics and haulage operators
 - Other businesses with potentially complex financial and operational requirements, where supported by the evolving ICP research
 
 The objective is to develop a reliable, evidence-led system that can identify relevant businesses, establish their fit, detect timely buying signals, investigate relevant buying roles and prepare credible commercial opportunities.
@@ -37,15 +38,22 @@ Use the existing repository structure as the source of truth. Do not assume that
 - `research/icp/source_register.json`: Source register for ICP research.
 - `research/signals/source_register.json`: Source register for buying-signal research.
 
-### System design and workflow
+### System design, workflow and CRM lifecycle
 
 - `architecture.md`: GTM system architecture.
 - `workflow.md`: Account qualification, signal detection, routing and prospect preparation workflow.
+- `crm_lifecycle.md`: HubSpot CRM ingestion schema, lifecycle stage definitions, deal pipeline stages and active lifecycle automation rules.
 
 ### Buying personas and operational knowledge
 
 - `knowledge-base/playbooks/personas.md`: Buying-persona definitions and buying-committee research.
 - `knowledge-base/learnings/`: Operational learnings.
+
+### External enrichment, automation and sync layer
+
+- Clay table (`01 | Accounts - Nigeria ICP`): Account enrichment and `HTTP API` POST dispatch (`company_name`, `domain`, `segment`, `outlet_count`, `icp_status`, `signal_combination`, `target_buying_roles`, `commercial_buying_angle`).
+- n8n workflow (`Moniepoint NG - ICP Qualification & Sheets Sync`): Published production webhook routing through an `If` qualification node (`icp_status == "Qualified"` and non-empty `domain`) into Google Sheets (`Moniepoint NG - Qualified GTM Pipeline`) using append-or-update matching on `domain`.
+- Context OS and Build Log: Dedicated project architecture documentation linked from the Build Log to track implementation milestones and verification status.
 
 ### Technical implementation
 
@@ -80,9 +88,11 @@ Keep the documents aligned without unnecessarily duplicating their responsibilit
 - `knowledge-base/playbooks/personas.md` defines buying roles, responsibilities and persona research requirements.
 - `architecture.md` describes the system's components, relationships and technical design.
 - `workflow.md` defines the operational qualification, signal detection, routing and prospect preparation process.
+- `crm_lifecycle.md` defines CRM ingestion mappings, lifecycle stage definitions, deal pipeline stages and HubSpot lifecycle automation rules.
 - `research/` preserves source registers and research provenance.
 - `tools/` contains the existing technical implementation.
 - `knowledge-base/` captures reusable operational knowledge and playbooks.
+- Context OS project notes and the Build Log record implemented external automations, verified batch runs and remaining operational gaps.
 
 Read the relevant source documents before changing a dependent document or implementation.
 
@@ -173,6 +183,11 @@ A documented workflow is not automatically an implemented workflow.
 A proposed Clay workflow, integration, automation or CRM process must not be described as operational until it has actually been configured and tested.
 
 Do not claim successful execution, reliable detection, production readiness or measured performance without supporting evidence.
+
+Current external implementation baseline:
+
+- The Clay (`HTTP API` POST) to n8n (`Webhook` to `If` filter to `Google Sheets` append-or-update on `domain`) pipeline is published and tested, with end-to-end mapping verified via `ABC Logistics` (`abccargoxpress.com`) and a 50-row batch populated into `Moniepoint NG - Qualified GTM Pipeline`.
+- Re-run idempotency across the full 50-row batch and downstream CRM or alerting branches remain separate verification or future steps unless explicitly tested and recorded.
 
 ### 4.8 Workflow and human approval
 

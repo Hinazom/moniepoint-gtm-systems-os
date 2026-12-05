@@ -226,3 +226,6 @@ The intended outcome is a system that helps identify not simply which businesses
 All visual screenshots for the end-to-end GTM build (Clay audience segmentation, HubSpot revenue pipeline and lifecycle automation logs, and n8n webhook-to-Sheets execution runs) are available in the shared proof folder:
 
 * **[View Visual Proof & Execution Logs (Google Drive)](https://drive.google.com/drive/folders/1AXeNhYSeQlbz9VcfCohxRxBtjWug9j3N?usp=sharing)**
+
+## Case Study & Documentation
+* **[Moniepoint GTM Systems OS: Evidence-Led Account Qualification & Routing (Notion)](https://app.notion.com/p/Moniepoint-GTM-Systems-OS-Evidence-Led-Account-Qualification-Routing-42d847c170ed80c3a30cccea4360f19c?source=copy_link)**
